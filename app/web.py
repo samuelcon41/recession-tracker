@@ -90,6 +90,32 @@ def watch(request: Request):
     return tpl.TemplateResponse(ctx["request"], "watch.html", ctx)
 
 
+@app.get("/guide", response_class=HTMLResponse)
+def guide(request: Request):
+    """Per-indicator explanations: workbook Indicator Guide text where it
+    exists (authoritative), curated supplement for the newer rows."""
+    import json as _json
+    from . import guide_supplement
+    ctx = common(request)
+    entries = []
+    with db.conn() as c:
+        wb_guide = _json.loads(db.get_meta(c, "indicator_guide", "{}"))
+        for ind in c.execute(
+                "SELECT * FROM indicators ORDER BY sort_order").fetchall():
+            obs = db.latest(c, ind["id"])
+            text = wb_guide.get(ind["label"])
+            src = "workbook Indicator Guide"
+            if not text:
+                text = guide_supplement.lookup(ind["label"])
+                src = "added 7/19 (not in workbook guide)"
+            entries.append({"ind": ind, "obs": obs,
+                            "status": status.evaluate(ind, obs),
+                            "text": text or ind["seed_note"] or "",
+                            "src": src if text else "workbook note (col G)"})
+    ctx["entries"] = entries
+    return tpl.TemplateResponse(ctx["request"], "guide.html", ctx)
+
+
 @app.get("/falsifiers", response_class=HTMLResponse)
 def falsifiers(request: Request):
     ctx = common(request)

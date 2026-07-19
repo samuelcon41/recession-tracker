@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Indicator Guide</h1>
+<p class="dim">What each Watch row tracks and why it matters. Workbook guide
+text is authoritative where it exists; newer rows carry supplements added
+7/19. Tap a row label on the Watch page to jump here.</p>
+
+{% set ns = namespace(cat=None) %}
+{% for e in entries %}
+  {% if e.ind.category != ns.cat %}
+    {% set ns.cat = e.ind.category %}
+    <h2 class="guide-cat">📁 {{ ns.cat }}</h2>
+  {% endif %}
+  <div class="falsifier" id="ind-{{ e.ind.id }}">
+    <h3>{{ e.ind.label }}
+      <span class="st st-{{ e.status|lower|replace(' ','') }}">{{ e.status }}</span>
+    </h3>
+    <p class="dim">
+      {% if e.obs %}Current:
+        <strong>{{ e.obs.value if e.obs.value is not none else e.obs.value_text }}</strong>
+        (as of {{ e.obs.asof }}){% endif %}
+      {% if e.ind.threshold_raw %} · Threshold: {{ e.ind.threshold_raw }}
+        {% if e.ind.direction %}({{ e.ind.direction }} warns){% endif %}{% endif %}
+    </p>
+    <div class="guide-text">{% for para in e.text.split('\n\n') %}<p>{{ para }}</p>{% endfor %}</div>
+    <p class="dim guide-src">{{ e.src }}</p>
+  </div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,86 @@
+"""Explanations for Watch rows the workbook's Indicator Guide tab predates
+(the tab covers the original core; these sections were added 6/5+ per the
+Update Log). Written 2026-07-19 in the guide tab's WHAT/WHY format. The
+workbook's own guide text always wins when both exist — these fill gaps only.
+Keyed by regex against the indicator label.
+"""
+
+SUPPLEMENT = [
+    (r"^Brent Crude", """WHAT: Global benchmark crude price (North Sea). Sets the worldwide oil price that everything downstream keys off.
+
+WHY IT MATTERS: First link in the thesis chain — supply shock shows up here before the pump. Sustained >$80 = fuel-cost pressure feeding into gas prices and consumer budgets."""),
+    (r"^WTI Crude", """WHAT: US benchmark crude (West Texas Intermediate) — the input price American refiners actually pay.
+
+WHY IT MATTERS: >$75 sustained squeezes US refining economics into pump prices. Tracks Brent but reflects domestic supply/logistics."""),
+    (r"^US Avg Gasoline", """WHAT: AAA national average price of regular, confirmed against EIA's weekly retail survey when they agree within 5¢.
+
+WHY IT MATTERS: The linchpin of the thesis — this is the price consumers feel weekly. $4.00 is the psychological and budgetary line; what matters is DURATION above it, not the spike (see the months clock)."""),
+    (r"^Strait of Hormuz Status", """WHAT: Your 0-to-1 judgment scale on the strait: 0 = open/normal, 0.5 = threatened, 0.75 = deteriorating/attacks, 1 = closed. Manual entry only — this is an assessment, not a feed.
+
+WHY IT MATTERS: ~20% of global oil transits Hormuz. This is the supply-shock driver behind the whole gas thesis; the transit count row is its objective cross-check."""),
+    (r"^XLY vs SPY", """WHAT: Consumer Discretionary sector ETF (XLY) return minus S&P 500 (SPY) return over the trailing ~30 days.
+
+WHY IT MATTERS: The market's live, money-weighted vote on whether the consumer is cracking. Discretionary underperforming by 5%+ means investors are pricing in the pullback before it shows in government data."""),
+    (r"^Discretionary Earnings Cuts", """WHAT: Running count of major consumer-discretionary companies cutting guidance THIS QUARTER citing consumer weakness (2-source verification rule; LULU 6/5 and DG 3/13 so far). Manual entry.
+
+WHY IT MATTERS: Companies saying it out loud. Five or more in a quarter = broad corporate confirmation of the squeeze. Feeds falsifier #1 (fewer than 3 by Aug 15 argues the thesis is wrong)."""),
+    (r"^Real Personal Spending", """WHAT: Real (inflation-adjusted) personal consumption expenditure, year over year — computed from FRED PCEC96.
+
+WHY IT MATTERS: The hard-data verdict on the squeeze. Sentiment can be terrible while spending holds (that's falsifier #2's argument); if THIS goes below +0.5%, consumers aren't just scared — they've stopped."""),
+    (r"^Months Gas Avg", """WHAT: Consecutive months the AAA national average has held at or above $4.00 — computed automatically from stored price history, never hand-maintained. Clock ran 4/2→6/17 (~2.5 months), then stopped when gas fell below.
+
+WHY IT MATTERS: The thesis mechanism is a SUSTAINED squeeze, not a spike — 3+ months is where household budgets actually restructure. A re-cross of $4.00 restarts the clock (and fires a banner alert). Feeds falsifier #5's reopening-clock question."""),
+    (r"Michigan Consumer Sentiment", """WHAT: University of Michigan's monthly consumer sentiment survey (preliminary mid-month, final end-of-month).
+
+WHY IT MATTERS: How consumers FEEL about their finances — fear precedes pullback. Below 70 warns; the all-time record low is 44.8, which is where the July print now sits. Feeds falsifier #4: if sentiment recovers while gas stays high, the fear-transmission link of the thesis is broken."""),
+    (r"^Kalshi: US Recession 2026$", """WHAT: Kalshi prediction-market odds of a 2026 US recession under the two-consecutive-negative-GDP-quarters definition.
+
+WHY IT MATTERS: Data, not assessment — what people betting real money think. Tracked as information alongside your own indicator-based view, never as a substitute for it. (Ticker currently unidentified/no liquidity — shows seed value.)"""),
+    (r"^Kalshi: US Recession \(NBER\)", """WHAT: Kalshi odds of an NBER-declared US recession (wired to KXRECSSNBER-26).
+
+WHY IT MATTERS: Same data-not-assessment framing. NBER declarations lag reality by months, so this market prices the OFFICIAL call, not the economy's real-time state. Currently no liquidity — value is the seed reading until it trades."""),
+    (r"^Kalshi: US Gas", """WHAT: Kalshi monthly market on whether the AAA national gas average exceeds $4/gal.
+
+WHY IT MATTERS: A live market price on the exact linchpin of your thesis — worth watching as an odds-check on the duration clock. (Ticker unidentified yet; manual/seed value meanwhile.)"""),
+    (r"^Polymarket", """WHAT: Polymarket odds of an NBER-declared US recession by end of 2026 (live via their public API).
+
+WHY IT MATTERS: Second, independent prediction market — data, not assessment. Divergence between Kalshi and Polymarket is itself information about uncertainty."""),
+    (r"^Credit Card Debt YoY", """WHAT: Total revolving consumer credit, year-over-year growth — computed from FRED REVOLSL.
+
+WHY IT MATTERS: How the squeeze is being financed. Fast growth (>7%) means spending is running on borrowed money — the resilience is fake and has an expiration date."""),
+    (r"Carrying CC Balance", """WHAT: Survey share of consumers carrying a card balance to pay for ESSENTIALS (groceries, gas, utilities). Manual entry — survey-sourced.
+
+WHY IT MATTERS: Debt for wants is normal; debt for needs is late-stage stress. Above 60% = the cushion is gone for a majority of households."""),
+    (r"^Total Household Debt Delinquency", """WHAT: NY Fed Household Debt & Credit report: share of ALL household debt (cards, auto, mortgage, student) in some stage of delinquency. Quarterly, manual entry.
+
+WHY IT MATTERS: The broadest measure of consumer payment failure — your notes flag it rising toward pre-2008 territory. Feeds falsifier #3 (flat/down delinquency argues the thesis is wrong)."""),
+    (r"^Existing Home Sales", """WHAT: Annualized resale volume of existing homes (NAR via FRED), in millions.
+
+WHY IT MATTERS: Housing is the most rate-sensitive sector and historically leads the cycle. Below 4M = frozen resale market — mobility and the renovation/furnishing economy stall with it."""),
+    (r"^New Home Sales", """WHAT: Annualized new single-family home sales (Census via FRED), in thousands.
+
+WHY IT MATTERS: Builders' ACTUAL sales — purer demand signal than resales because builders cut price/incentives fast. Below 600K = demand cracking at current mortgage rates."""),
+    (r"^30-Year Mortgage", """WHAT: Freddie Mac's weekly average 30-year fixed mortgage rate.
+
+WHY IT MATTERS: The affordability chokepoint that transmits Fed policy to the biggest purchase households make. Above 7% historically freezes the market."""),
+    (r"^NAHB Housing Market", """WHAT: NAHB/Wells Fargo builder-confidence survey. Above 50 = more builders rate conditions good than poor.
+
+WHY IT MATTERS: Builder sentiment leads housing activity by months — they see foot traffic dry up before closings do. At 37, builders are pessimistic."""),
+    (r"^Continuing Jobless Claims", """WHAT: People who lost jobs and are STILL collecting unemployment — they haven't found new work. Weekly (Thursdays), FRED CCSA.
+
+WHY IT MATTERS: THE tiebreaker for falsifier #6, your central open question. Initial claims count the layoff; continuing claims count the failure to re-land. If AI-era layoffs are being ABSORBED, this stays flat while initial claims churn. If it grinds toward 2.0M, the labor market is LAGGING and the soft-landing story breaks. This is the single row you pre-committed to trust most."""),
+    (r"^Hormuz Daily Transits", """WHAT: Actual daily ship transits through the Strait of Hormuz, counted from satellite AIS data by IMF PortWatch. Baseline ~83/day; threshold 42 = 50% recovery. Publication lags a few days.
+
+WHY IT MATTERS: The objective cross-check on the Strait status judgment row — no narrative, just a count of ships. Currently ~10/day: the physical disruption is real and worse than the last manual reading (34 on 7/5)."""),
+    (r"Crack Spread", """WHAT: The 3-2-1 crack spread — refining margin per barrel: (2×RBOB gasoline + 1×ULSD diesel − 3×WTI)/3, all in $/bbl, computed live from NYMEX futures.
+
+WHY IT MATTERS: THE transmission mechanism between crude and the pump. At a record ~$62, refiners are passing scarcity straight through — gas can stay $4+ even if crude eases. Falling back below $30 is your pre-registered NORMALIZATION signal (banner alert) and feeds the gas-side falsifier clock."""),
+]
+
+
+def lookup(label):
+    import re
+    for pat, text in SUPPLEMENT:
+        if re.search(pat, label, re.I):
+            return text
+    return None

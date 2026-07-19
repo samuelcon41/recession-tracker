@@ -205,6 +205,43 @@ def _parse_opp(c, opp, path):
     db.set_meta(c, "opp_source", f"seed workbook '{opp.title}' tab")
 
 
+def _norm(s):
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def parse_guide(c, wb):
+    """Indicator Guide tab -> meta['indicator_guide'] as {label: text}.
+    Guide names differ slightly from Watch labels ('Sahm Rule' vs 'Sahm Rule
+    (3mo unemployment rise)'), so entries are matched by normalized
+    containment against the registry."""
+    guide = _sheet(wb, "guide")
+    if guide is None:
+        return 0
+    entries = {}
+    for row in guide.iter_rows(min_row=1, max_row=guide.max_row):
+        b = row[1].value if len(row) > 1 else None
+        cc = row[2].value if len(row) > 2 else None
+        if not b or not cc or "📁" in str(b) or "📚" in str(b):
+            continue
+        entries[str(b).strip()] = str(cc).strip()
+    inds = c.execute("SELECT id, label FROM indicators").fetchall()
+    matched = {}
+    for name, text in entries.items():
+        n = _norm(name)
+        for ind in inds:
+            ln = _norm(ind["label"])
+            # containment either way, or a long shared prefix — covers pairs
+            # like 'Conference Board LEI (Leading Economic Index)' vs
+            # 'Conference Board LEI (YoY %)'
+            if (n in ln or ln in n
+                    or (min(len(n), len(ln)) >= 12
+                        and (ln.startswith(n[:16]) or n.startswith(ln[:16])))):
+                matched[ind["label"]] = text
+                break
+    db.set_meta(c, "indicator_guide", json.dumps(matched))
+    return len(matched)
+
+
 def _parse_log(c, logt, report):
     n = 0
     for row in logt.iter_rows(min_row=1, max_row=logt.max_row):
@@ -297,6 +334,7 @@ def import_seed(force=False):
                   "first_fetch": 0, "no_first_fetch": [], "scaled": {}}
 
         _parse_watch(c, _sheet(wb, "watch") or wb[wb.sheetnames[0]], report)
+        report["guide_entries"] = parse_guide(c, wb)
         fals = _sheet(wb, "falsif")
         if fals:
             _parse_falsifiers(c, fals, report)
