@@ -49,6 +49,7 @@ WIRING = [
     (r"umich|michigan|UMCSENT", "fred:UMCSENT"),
     (r"mortgage", "fred:MORTGAGE30US"),
     (r"unemployment|UNRATE|\bU-?3\b", "fred:UNRATE"),
+    (r"fertilizer", "fred_yoy:WPU0652"),
     (r"real retail", "fred_yoy:RRSFS"),
     (r"retail sales", "fred:RSXFS"),
     (r"personal spending", "fred_yoy:PCEC96"),

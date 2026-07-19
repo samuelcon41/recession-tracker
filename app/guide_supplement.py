@@ -72,6 +72,9 @@ WHY IT MATTERS: THE tiebreaker for falsifier #6, your central open question. Ini
     (r"^Hormuz Daily Transits", """WHAT: Actual daily ship transits through the Strait of Hormuz, counted from satellite AIS data by IMF PortWatch. Baseline ~83/day; threshold 42 = 50% recovery. Publication lags a few days.
 
 WHY IT MATTERS: The objective cross-check on the Strait status judgment row — no narrative, just a count of ships. Currently ~10/day: the physical disruption is real and worse than the last manual reading (34 on 7/5)."""),
+    (r"^Fertilizer Prices", """WHAT: BLS Producer Price Index for fertilizer materials (WPU0652 via FRED), year over year. Monthly, ~2-week release lag. Nitrogenous fertilizer (urea family) is tracked in the note — it's the natural-gas-linked component.
+
+WHY IT MATTERS: The second consumer-squeeze channel alongside gas. Urea is made from natural gas, so the same energy shock driving pump prices flows into fertilizer, then into food prices with a ~6-12 month lag. Gas hits the consumer's wallet this week; fertilizer tells you what groceries do next spring. Added 7/19/26 as a data row — no warning threshold ruled yet."""),
     (r"Crack Spread", """WHAT: The 3-2-1 crack spread — refining margin per barrel: (2×RBOB gasoline + 1×ULSD diesel − 3×WTI)/3, all in $/bbl, computed live from NYMEX futures.
 
 WHY IT MATTERS: THE transmission mechanism between crude and the pump. At a record ~$62, refiners are passing scarcity straight through — gas can stay $4+ even if crude eases. Falling back below $30 is your pre-registered NORMALIZATION signal (banner alert) and feeds the gas-side falsifier clock."""),
