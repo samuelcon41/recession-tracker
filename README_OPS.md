@@ -10,15 +10,23 @@ schema: the registry is parsed from it, the Excel export regenerates it. SQLite
 timestamp; the Update Log is append-only; judgment rows are manual-entry only.
 
 ## First boot checklist
-1. **Seed workbook** — drop `Recession_Indicators_Tracker.xlsx` into `seed/`
-   or into Drive → `ClaudeWorkspace-Inbox`. Auto-imports within 10 min (or
-   dashboard → "Import now"). Import writes the registry + observation #1 per
-   indicator, then runs the first full refresh (the stale cells self-heal).
+1. ~~Seed workbook~~ **DONE 2026-07-19** — imported from the canonical copy in
+   `Claude Drive/Projects/recession-tracker/` (44 indicators, 6 falsifiers,
+   28 log rows). Re-import: replace `seed/Recession_Indicators_Tracker.xlsx`,
+   then `venv/bin/python -c "from app import registry; registry.import_seed(force=True)"`
+   — but note force re-import resets nothing; it errors if data exists. To
+   rebuild from scratch: stop service, delete `data/tracker.db`, start.
 2. **FRED key** (free, fred.stlouisfed.org → API key) → `.env` `FRED_API_KEY=`.
-   Without it ~13 series can't fetch (dashboard shows a warning banner).
+   Without it ~22 series can't fetch (dashboard shows a warning banner; those
+   rows sit on their 7/16 seed values going stale). Unit scales for FRED rows
+   self-calibrate on their first successful fetch.
 3. **EIA key** (free, eia.gov/opendata) → `.env` `EIA_API_KEY=`. Optional —
    without it gas is AAA-only and wears the ⚑1 badge forever.
 4. Restart after .env changes (below).
+5. Optional: Kalshi tickers for the GDP-recession and gas-≥$4 rows are unknown
+   (`.env` `KALSHI_GDP_MARKET=` / `KALSHI_GAS_MARKET=`); the NBER row is wired
+   to `KXRECSSNBER-26`, which currently has no liquidity — all three show the
+   seed values until they trade / are identified.
 
 ## Service control
 ```
@@ -42,11 +50,20 @@ Failed fetches never write — the last good value keeps its date and the
 dashboard shows STALE with the age. Delta-only Update Log rows.
 
 ## Excel export
-Dashboard → "⬇ Excel". Loads the pristine seed as template, updates values,
-appends `Source: {source}, {date}` to notes for changed rows, appends new
-Update Log rows, sets full-recalc-on-open, saves to `data/exports/` with a
-date suffix. If LibreOffice (`soffice`) is ever installed, exports get a true
-headless recalc pass automatically.
+Dashboard → "⬇ Excel". Loads the pristine seed as template, updates values
+(in workbook units — see scale note below), appends `Source: {source}, {date}`
+to notes for changed rows, appends new Update Log rows, sets
+full-recalc-on-open, saves with a date suffix to
+`Claude Drive/Projects/recession-tracker/exports/` (falls back to
+`data/exports/` if Drive is unmounted). If LibreOffice (`soffice`) is ever
+installed, exports get a true headless recalc pass automatically.
+
+## Unit scales
+The workbook stores rates as fractions (0.043) while sources serve percents
+(4.3) or thousands. Each indicator's `scale` is calibrated ONCE, on its first
+successful fetch, by snapping seed÷fetched to an allowed power of ten (0.01,
+100, 1000, 1e6…; ×10 is deliberately excluded — a 10× ratio is real drift,
+e.g. Hormuz transits 34→10). All stored observations are workbook-units.
 
 ## Backup / restore
 - `data/backups/` gets nightly `tracker-YYYY-MM-DD.db` + xlsx snapshots
