@@ -5,13 +5,18 @@ badge shows, which depends on the series' natural cadence.
 """
 from datetime import datetime, date
 
-# max age in days before a value is STALE, by fetcher key/prefix
+# max age in days before a value is STALE, by fetcher key/prefix.
+# NOTE: FRED dates observations by REFERENCE PERIOD (June jobs data carries
+# asof 06-01 but releases in early July), so monthly thresholds must absorb
+# release lag + month length: ~80d for one-month-lag series, ~100d for
+# two-month-lag families (PCE, G.19, UMich-on-FRED).
 STALE_AFTER = {
-    "fred:CCSA": 10, "fred:ICSA": 10, "fred:IC4WSA": 10,          # weekly
-    "fred:UMCSENT": 45, "fred:RSXFS": 45, "fred:EXHOSLUSM495S": 45,
-    "fred:HSN1F": 45, "fred:JTSJOL": 55, "fred:UNRATE": 45,       # monthly
-    "fred:SAHMREALTIME": 45, "fred:PSAVERT": 60, "fred:PERMIT": 45,
-    "fred:MORTGAGE30US": 10, "payrolls_change": 45,
+    "fred:CCSA": 18,                                    # weekly, 2-wk ref lag
+    "fred:ICSA": 12, "fred:IC4WSA": 12, "fred:MORTGAGE30US": 12,
+    "fred:UMCSENT": 100, "fred:PSAVERT": 100, "fred:HSN1F": 100,
+    "fred:RSXFS": 80, "fred:EXHOSLUSM495S": 80, "fred:JTSJOL": 100,
+    "fred:UNRATE": 80, "fred:SAHMREALTIME": 80, "fred:PERMIT": 80,
+    "payrolls_change": 80,
     "nahb_hmi": 45, "hormuz_transits": 12, "gas_months": 45,
     "kalshi": 7, "kalshi_gas": 7, "kalshi_gdp": 7, "polymarket": 7,
     None: 60,  # manual/judgment rows nag after two months
@@ -23,7 +28,7 @@ def stale_after(fetcher):
     if fetcher in STALE_AFTER:
         return STALE_AFTER[fetcher]
     if fetcher and fetcher.startswith("fred_yoy:"):
-        return 45  # monthly YoY series
+        return 100  # monthly YoY series, reference-period dated
     return DEFAULT_STALE
 
 

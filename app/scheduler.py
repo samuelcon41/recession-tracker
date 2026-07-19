@@ -55,6 +55,9 @@ def refresh(group_name, keys=None, is_close=0):
         val = round(val, 6) if abs(val) < 1e6 else round(val, 2)
         with db.conn() as c:
             last = db.latest(c, ind["id"])
+            if last and obs["asof"] < last["asof"][:10]:
+                continue  # never regress: a lagging feed (e.g. FRED's delayed
+                # UMCSENT) must not overwrite newer data already recorded
             changed = (last is None or last["value"] != val
                        or last["asof"] != obs["asof"])
             if changed or is_close:
