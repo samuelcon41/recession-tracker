@@ -200,6 +200,28 @@ def manual_entry(iid: int, value: str = Form(""), note: str = Form("")):
     return RedirectResponse("/manual", status_code=303)
 
 
+@app.get("/api/summary")
+def api_summary():
+    """Tile stats for the Homepage dashboard widget."""
+    with db.conn() as c:
+        inds = c.execute("SELECT * FROM indicators").fetchall()
+        triggered = sum(1 for i in inds
+                        if status.evaluate(i, db.latest(c, i["id"])) == "TRIGGERED")
+        n_alerts = len(alerts.active(c))
+        gas = c.execute(
+            "SELECT o.value FROM observations o JOIN indicators i "
+            "ON i.id=o.indicator_id WHERE i.fetcher='gas_price' "
+            "ORDER BY o.fetched_at DESC LIMIT 1").fetchone()
+        dd = c.execute(
+            "SELECT o.value FROM observations o JOIN indicators i "
+            "ON i.id=o.indicator_id WHERE i.fetcher='sp_drawdown' "
+            "ORDER BY o.fetched_at DESC LIMIT 1").fetchone()
+    return {"triggered": f"{triggered}/{len(inds)}",
+            "alerts": n_alerts,
+            "gas": f"${gas['value']:.3f}" if gas else "—",
+            "sp_vs_ath": f"{dd['value']:+.1%}" if dd else "—"}
+
+
 @app.post("/export")
 def do_export():
     try:
