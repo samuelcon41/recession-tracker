@@ -36,8 +36,11 @@ def refresh(group_name, keys=None, is_close=0):
             "SELECT * FROM indicators WHERE fetcher IS NOT NULL").fetchall()
     for ind in _ordered(inds):
         f = ind["fetcher"]
-        if keys is not None and f not in keys and not (
-                "fred" in (keys or set()) and f.startswith("fred:")):
+        # the 'fred' group key covers fred:*, fred_yoy:* and the PAYEMS-based
+        # payrolls fetcher — everything that lands with FRED's overnight cycle
+        in_fred_group = keys is not None and "fred" in keys and (
+            f.startswith("fred") or f == "payrolls_change")
+        if keys is not None and f not in keys and not in_fred_group:
             continue
         obs = run_fetcher(f)
         if obs is None:
