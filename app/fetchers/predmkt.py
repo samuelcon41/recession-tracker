@@ -12,10 +12,10 @@ import httpx
 from .. import db
 
 
-def kalshi():
-    # verified 2026-07-19: series KXRECSSNBER, year market KXRECSSNBER-26
-    # (currently no liquidity — returns None until it trades)
-    ticker = os.environ.get("KALSHI_MARKET", "KXRECSSNBER-26")
+def _kalshi_market(ticker):
+    """Price of one Kalshi market as a probability FRACTION (workbook units)."""
+    if not ticker:
+        return None
     r = httpx.get(f"https://api.elections.kalshi.com/trade-api/v2/markets/{ticker}",
                   timeout=20)
     r.raise_for_status()
@@ -25,9 +25,26 @@ def kalshi():
         price = (m["yes_bid"] + m["yes_ask"]) / 2
     if not price:
         return None
-    return {"value": float(price),  # cents = probability %
+    return {"value": round(float(price) / 100, 3),  # cents -> fraction
             "source": f"Kalshi {ticker} (prediction market price)",
             "source_count": 1, "asof": db.today()}
+
+
+def kalshi():
+    # verified 2026-07-19: series KXRECSSNBER, year market KXRECSSNBER-26
+    # (currently no liquidity — returns None until it trades)
+    return _kalshi_market(os.environ.get("KALSHI_MARKET", "KXRECSSNBER-26"))
+
+
+def kalshi_gdp():
+    """The workbook's GDP-definition recession row (2 consecutive negative
+    quarters). Ticker unknown until identified — set KALSHI_GDP_MARKET."""
+    return _kalshi_market(os.environ.get("KALSHI_GDP_MARKET", ""))
+
+
+def kalshi_gas():
+    """Monthly AAA-gas-above-$4 market. Set KALSHI_GAS_MARKET when found."""
+    return _kalshi_market(os.environ.get("KALSHI_GAS_MARKET", ""))
 
 
 def polymarket():
@@ -47,6 +64,6 @@ def polymarket():
         prices = json.loads(prices)
     if not prices:
         return None
-    return {"value": round(float(prices[0]) * 100, 1),
+    return {"value": round(float(prices[0]), 3),  # already a fraction
             "source": f"Polymarket '{slug}' (prediction market price)",
             "source_count": 1, "asof": db.today()}

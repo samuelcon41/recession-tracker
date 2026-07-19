@@ -71,19 +71,19 @@ def build(out_dir=None, log_row=True):
             note_cell.value = (f"{note_cell.value} | {tag}"
                                if note_cell.value else tag)
 
-    # falsifier rulings: name-match in col B, status -> col C (best effort;
-    # export works on a copy, the seed file is never touched)
+    # falsifier rulings: rows are B=#, C=name, F=status (real workbook layout);
+    # match by number, write ruled status to F. Export works on a copy — the
+    # seed file is never touched.
+    ruled = {f["sort_order"]: f for f in fals if f["ruling"]}
     for name in wb.sheetnames:
         if "falsif" in name.lower():
             sheet = wb[name]
             for row in sheet.iter_rows(min_row=1, max_row=sheet.max_row):
                 b = row[1].value if len(row) > 1 else None
-                if not b:
-                    continue
-                for f in fals:
-                    if str(b).strip() == f["name"] and f["ruling"]:
-                        if len(row) > 2:
-                            row[2].value = f["status"]
+                if b is not None and str(b).strip().isdigit():
+                    f = ruled.get(int(str(b).strip()))
+                    if f and len(row) > 5:
+                        row[5].value = f["status"]
             break
 
     # Update Log: append rows added since seed import after the last used row
@@ -100,7 +100,7 @@ def build(out_dir=None, log_row=True):
             break
 
     wb.calculation.fullCalcOnLoad = True
-    out_dir = Path(out_dir or config.EXPORT_DIR)
+    out_dir = Path(out_dir or config.export_dir())
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"Recession_Indicators_Tracker_{db.today()}.xlsx"
     wb.save(out)

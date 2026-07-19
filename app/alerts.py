@@ -50,8 +50,14 @@ def evaluate(c, flips=None):
     if _crossing(c, "crack_spread", 30.0, upward=False):
         _fire(c, "crack-norm",
               "3-2-1 crack spread back below $30 — normalization signal")
-    dd = _latest_by_fetcher(c, "sp_drawdown")
-    if dd and dd[0]["value"] is not None and dd[0]["value"] <= -10:
+    # unit-consistent by construction: compare the drawdown row's stored value
+    # against its own workbook threshold (fraction −0.10)
+    dd = c.execute(
+        "SELECT o.value, i.threshold_num FROM observations o "
+        "JOIN indicators i ON i.id=o.indicator_id "
+        "WHERE i.fetcher='sp_drawdown' AND o.value IS NOT NULL "
+        "ORDER BY o.fetched_at DESC LIMIT 1").fetchone()
+    if dd and dd["threshold_num"] is not None and dd["value"] <= dd["threshold_num"]:
         _fire(c, "sp-minus-10",
               "S&P −10% from ATH — reference trigger; deployment SUSPENDED "
               "6/10 pending ratified playbooks")

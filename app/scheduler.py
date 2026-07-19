@@ -42,20 +42,28 @@ def refresh(group_name, keys=None, is_close=0):
         obs = run_fetcher(f)
         if obs is None:
             continue  # stale badge handles it; never write a guess
+        scale = ind["scale"]
+        if not ind["calibrated"] and obs["value"] not in (None, 0):
+            # source unreachable at import time (e.g. FRED pre-key) — lock the
+            # unit scale now, on this first successful fetch
+            with db.conn() as c:
+                scale = registry.calibrate_indicator(c, ind, obs["value"])
+        val = obs["value"] * scale
+        val = round(val, 6) if abs(val) < 1e6 else round(val, 2)
         with db.conn() as c:
             last = db.latest(c, ind["id"])
-            changed = (last is None or last["value"] != obs["value"]
+            changed = (last is None or last["value"] != val
                        or last["asof"] != obs["asof"])
             if changed or is_close:
                 old_status = status.evaluate(ind, last)
-                db.record(c, ind["id"], value=obs["value"],
+                db.record(c, ind["id"], value=val,
                           source=obs["source"],
                           source_count=obs["source_count"],
                           asof=obs["asof"], is_close=is_close)
                 new_status = status.evaluate(ind, db.latest(c, ind["id"]))
                 if changed:
                     old_v = last["value"] if last else None
-                    changes.append(f"{ind['label']}: {old_v} → {obs['value']}")
+                    changes.append(f"{ind['label']}: {old_v} → {val}")
                 if old_status != new_status:
                     flips.append((ind["label"], old_status, new_status))
     with db.conn() as c:
@@ -81,19 +89,21 @@ def seed_watch():
 
 
 def nightly_snapshot():
-    """05:45 — xlsx snapshot + SQLite copy into data/backups, keep 30."""
+    """05:45 — xlsx snapshot to the Claude Drive exports folder (Backblaze'd)
+    + SQLite copy into data/backups, keep 30 days of each."""
     from . import export
     config.BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     stamp = db.today()
     try:
         if registry.seed_present():
-            export.build(config.BACKUP_DIR, log_row=False)
+            export.build(log_row=False)  # -> Claude Drive exports (or local)
     except Exception:
         pass
     with db.conn() as c:  # consistent online copy
         c.execute("VACUUM INTO ?", (str(config.BACKUP_DIR / f"tracker-{stamp}.db"),))
-    backups = sorted(config.BACKUP_DIR.iterdir(), key=lambda p: p.name)
-    for p in backups[:-60]:  # 30 days × (db + xlsx)
+    # prune local DB copies only — Claude Drive files are never hard-deleted
+    snaps = sorted(p for p in config.BACKUP_DIR.iterdir() if p.suffix == ".db")
+    for p in snaps[:-30]:
         p.unlink()
 
 

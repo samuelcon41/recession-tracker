@@ -22,15 +22,27 @@ def opportunity_cost():
             "JOIN indicators i ON i.id=o.indicator_id "
             "WHERE i.fetcher='sp500' AND o.value IS NOT NULL "
             "ORDER BY o.fetched_at DESC LIMIT 1").fetchone()
+        sp_now = sp["value"] if sp else None
+        if sp is None:
+            # the workbook has no S&P level row — derive the level from the
+            # '% from ATH' row (stored in workbook units = fraction)
+            sp = c.execute(
+                "SELECT o.value, o.asof, o.source FROM observations o "
+                "JOIN indicators i ON i.id=o.indicator_id "
+                "WHERE i.fetcher='sp_drawdown' AND o.value IS NOT NULL "
+                "ORDER BY o.fetched_at DESC LIMIT 1").fetchone()
+            if sp is not None:
+                sp_now = round(ath * (1 + sp["value"]), 2)
     if sp is None:
         return None
     days = (date.today() - datetime.strptime(sellout, "%Y-%m-%d").date()).days
-    cash_now = cash0 * (1 + rate * days / 365)          # simple SGOV accrual
-    equity_now = cash0 * (sp["value"] / ath)            # same $ held from ATH
+    # exact replica of the seed tab's math: D9*(1+D10)^((today-D7)/365)
+    cash_now = cash0 * (1 + rate) ** (days / 365)
+    equity_now = cash0 * (sp_now / ath)                 # D9*(S&P now)/D8
     return {
         "cash_baseline": cash0, "rate": rate, "days": days,
         "sellout": sellout, "ath": ath, "ath_date": ath_date,
-        "sp_now": sp["value"], "sp_asof": sp["asof"], "sp_source": sp["source"],
+        "sp_now": sp_now, "sp_asof": sp["asof"], "sp_source": sp["source"],
         "cash_now": cash_now, "equity_now": equity_now,
         "edge": cash_now - equity_now,   # positive = selling out is ahead
         "provisional": provisional,

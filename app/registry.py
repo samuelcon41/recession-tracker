@@ -1,15 +1,27 @@
 """Parse the seed workbook into the indicator registry + observation #1 per row.
 
 The workbook is the schema (handoff §0). Nothing here invents indicator
-definitions; it reads them. Layout contract (handoff §3):
-  Recession Watch tab — col B label, C current, D threshold, E direction
-  ('Above warns'/'Below warns'), F status formula, G note (source + date).
-  Category = nearest preceding 📁 section-header row. The category summary
-  block sits ABOVE the first 📁 header, so indicator collection starts at the
-  first header row.
-  Update Log tab — cols B=date, C=title, D=type, E=note.
+definitions; it reads them. Layout verified against the real workbook
+2026-07-19:
+  Recession Watch — B label, C current, D threshold, E direction, F status
+    formula, G note. Category = nearest preceding 📁 header; the summary block
+    and preamble sit ABOVE the first 📁, so collection starts there. The
+    Prediction Markets section has a sub-header row (B='Market').
+  Thesis Falsifiers — header row has C='Falsifier…'; data rows B=#, C=name,
+    D=measurable, E=check date, F=status, G=notes.
+  Opportunity Cost — labeled constants in col B with values in col D;
+    cash path = D9*(1+D10)^(days/365) (replicated in compute.py).
+  Update Log — header B='Date'; rows B=date, C=title, D=type, E=note.
+
+Unit-scale calibration: workbook units differ from source units (0.043 vs
+FRED's 4.3, permits 1.4M vs FRED's 1400). At import, each wired indicator's
+first live fetch is compared to the seed value; the ratio, snapped to the
+nearest power of ten, becomes the indicator's `scale`. All stored observations
+are in WORKBOOK units so thresholds, export cells, and F-column formulas stay
+unit-consistent. Calibration runs exactly once — later drift never rescales.
 """
 import json
+import math
 import re
 import shutil
 from datetime import datetime
@@ -17,9 +29,12 @@ from datetime import datetime
 import openpyxl
 
 from . import config, db
-from .fetchers import wire_label
+from .fetchers import run_fetcher, wire_label
 
 DATE_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b")
+SUBHEADER_CURRENTS = {"current", "current odds", "current reading", "value"}
+# raw-price fetchers before values computed from their history
+CALIBRATE_FIRST = ["gas_price", "sp500", "rbob", "ulsd", "wti"]
 
 
 def _num(v):
@@ -60,6 +75,15 @@ def _sheet(wb, *keywords):
     return None
 
 
+def _cell_date(v):
+    """-> 'YYYY-MM-DD' if the cell holds a real date, else None."""
+    if isinstance(v, datetime):
+        return v.strftime("%Y-%m-%d")
+    if isinstance(v, str) and re.match(r"^\d{4}-\d{2}-\d{2}", v.strip()):
+        return v.strip()[:10]
+    return None
+
+
 def find_seed():
     """Locate the seed workbook in seed/ or the Drive inbox (copy it local)."""
     exact = config.SEED_DIR / config.SEED_FILENAME
@@ -81,9 +105,182 @@ def seed_present():
     return find_seed() is not None
 
 
+def _parse_watch(c, watch, report):
+    category, order, started = None, 0, False
+    for row in watch.iter_rows(min_row=1, max_row=watch.max_row):
+        b = row[1].value if len(row) > 1 else None
+        if b is None or str(b).strip() == "":
+            continue
+        label = str(b).strip()
+        cvals = [row[i].value if len(row) > i else None for i in range(2, 7)]
+        current, threshold, direction, _status, note = cvals
+        if "📁" in label:
+            category = label.replace("📁", "").strip()
+            started = True
+            continue
+        if not started:
+            continue
+        if all(v in (None, "") for v in (current, threshold, direction)):
+            continue  # stray header/comment inside the table
+        if (str(current).strip().lower() in SUBHEADER_CURRENTS
+                or label.lower() in ("indicator", "market")):
+            continue  # section sub-header row
+        dl = str(direction).lower() if direction else ""
+        dirn = ("above" if "above" in dl
+                else "below" if ("below" in dl or "negative" in dl) else None)
+        note = str(note).strip() if note else ""
+        fetcher = wire_label(label)
+        order += 1
+        cur = c.execute(
+            "INSERT INTO indicators(label,category,threshold_raw,threshold_num,"
+            "direction,seed_note,fetcher,is_manual,sort_order) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (label, category or "Uncategorized",
+             str(threshold).strip() if threshold is not None else None,
+             _num(threshold), dirn, note, fetcher, 0 if fetcher else 1, order),
+        )
+        ind_id = cur.lastrowid
+        if current is not None and str(current).strip() != "":
+            val = _num(current)
+            db.record(
+                c, ind_id,
+                value=val,
+                value_text=None if val is not None else str(current).strip(),
+                source=note[:300] if note else "seed workbook (no note)",
+                source_count=1,
+                asof=_note_date(note, "2026-07-16"),
+            )
+        report["indicators"] += 1
+        if not fetcher:
+            report["unwired"].append(label)
+
+
+def _parse_falsifiers(c, fals, report):
+    fo = 0
+    for row in fals.iter_rows(min_row=1, max_row=fals.max_row):
+        b = row[1].value if len(row) > 1 else None
+        if b is None or not str(b).strip().isdigit():
+            continue
+        vals = [row[i].value if len(row) > i else None for i in range(2, 7)]
+        name, measurable, check_date, status, notes = vals
+        if not name:
+            continue
+        fo += 1
+        cd = check_date.strftime("%Y-%m-%d") if isinstance(check_date, datetime) \
+            else str(check_date or "")
+        detail = " · ".join(x for x in (
+            f"Measurable: {measurable}" if measurable else "",
+            f"Check: {cd}" if cd else "",
+            f"Notes: {notes}" if notes else "") if x)
+        c.execute(
+            "INSERT INTO falsifiers(name,status,detail,sort_order) VALUES(?,?,?,?)",
+            (str(name).strip(), str(status).strip() if status else "OPEN",
+             detail, int(str(b).strip())),
+        )
+    report["falsifiers"] = fo
+
+
+def _parse_opp(c, opp, path):
+    labels = {
+        "date went 100% cash": "opp_sellout_date",
+        "total portfolio value": "opp_cash_baseline",
+        "locked annual rate": "opp_sgov_rate",
+        "s&p 500 all-time high": "opp_ath_close",
+        "s&p 500 ath date": "opp_ath_date",
+    }
+    for row in opp.iter_rows(min_row=1, max_row=opp.max_row):
+        b = row[1].value if len(row) > 1 else None
+        d = row[3].value if len(row) > 3 else None
+        if not b or d is None:
+            continue
+        for frag, key in labels.items():
+            if str(b).strip().lower().startswith(frag):
+                db.set_meta(c, key, _cell_date(d) or d)
+    wbf = openpyxl.load_workbook(path, data_only=False)
+    oppf = wbf[opp.title]
+    formulas = {cell.coordinate: cell.value
+                for r in oppf.iter_rows() for cell in r
+                if isinstance(cell.value, str) and cell.value.startswith("=")}
+    db.set_meta(c, "opp_formulas", json.dumps(formulas))
+    db.set_meta(c, "opp_source", f"seed workbook '{opp.title}' tab")
+
+
+def _parse_log(c, logt, report):
+    n = 0
+    for row in logt.iter_rows(min_row=1, max_row=logt.max_row):
+        vals = [row[i].value if len(row) > i else None for i in range(1, 5)]
+        d = _cell_date(vals[0])
+        if d is None:
+            continue  # preamble, header, blanks — only real dated rows import
+        c.execute(
+            "INSERT INTO update_log(date,title,type,note) VALUES(?,?,?,?)",
+            (d, str(vals[1] or ""), str(vals[2] or ""), str(vals[3] or "")),
+        )
+        n += 1
+    report["log_rows"] = n
+
+
+# Legitimate unit gaps between a source and the workbook: percent<->fraction
+# (100), thousands (1e3), millions (1e6). ×10 is never a real unit mismatch —
+# a ratio near 10 is genuine drift (learned the hard way from Hormuz 34→10).
+ALLOWED_SCALES = {1e-6, 1e-3, 1e-2, 1e2, 1e3, 1e6}
+
+
+def derive_scale(seed_value, fetched_value):
+    """Snap seed/fetched to an allowed power-of-ten unit gap, else 1."""
+    if not seed_value or not fetched_value:
+        return 1.0
+    ratio = abs(seed_value / fetched_value)
+    if ratio <= 0:
+        return 1.0
+    snap = 10.0 ** round(math.log10(ratio))
+    if snap in ALLOWED_SCALES and 0.4 < ratio / snap < 2.5:
+        return snap
+    return 1.0
+
+
+def calibrate_indicator(c, ind, fetched_value):
+    """Lock in the unit scale on an indicator's FIRST successful fetch,
+    referenced against its seed observation (observation #1). Called from the
+    import sweep and from refresh() for rows whose source wasn't reachable at
+    import time (e.g. all FRED rows until the API key lands)."""
+    seed = c.execute(
+        "SELECT value FROM observations WHERE indicator_id=? "
+        "ORDER BY id ASC LIMIT 1", (ind["id"],)).fetchone()
+    scale = derive_scale(seed["value"] if seed else None, fetched_value)
+    c.execute("UPDATE indicators SET scale=?, calibrated=1 WHERE id=?",
+              (scale, ind["id"]))
+    return scale
+
+
+def _calibrate(report):
+    """Import-time calibration sweep + first live observations."""
+    with db.conn() as c:
+        inds = c.execute(
+            "SELECT * FROM indicators WHERE fetcher IS NOT NULL").fetchall()
+    inds = sorted(inds, key=lambda i: (
+        CALIBRATE_FIRST.index(i["fetcher"])
+        if i["fetcher"] in CALIBRATE_FIRST else 99))
+    for ind in inds:
+        obs = run_fetcher(ind["fetcher"])
+        if obs is None or obs["value"] in (None, 0):
+            report["no_first_fetch"].append(ind["label"])
+            continue  # stays uncalibrated; refresh() calibrates on first success
+        with db.conn() as c:
+            scale = calibrate_indicator(c, ind, obs["value"])
+            val = obs["value"] * scale
+            db.record(c, ind["id"], value=round(val, 6) if abs(val) < 1e6
+                      else round(val, 2),
+                      source=obs["source"], source_count=obs["source_count"],
+                      asof=obs["asof"])
+        if scale != 1:
+            report["scaled"][ind["label"]] = scale
+        report["first_fetch"] += 1
+
+
 def import_seed(force=False):
     """Full import: registry, falsifiers, opp-cost constants, log history,
-    and the workbook's current values as observation #1 per indicator."""
+    seed values as observation #1, then calibration + first live sweep."""
     path = find_seed()
     if path is None:
         raise FileNotFoundError(
@@ -96,129 +293,32 @@ def import_seed(force=False):
 
         wb = openpyxl.load_workbook(path, data_only=True)
         report = {"indicators": 0, "unwired": [], "falsifiers": 0,
-                  "log_rows": 0, "sheets": wb.sheetnames}
+                  "log_rows": 0, "sheets": wb.sheetnames,
+                  "first_fetch": 0, "no_first_fetch": [], "scaled": {}}
 
-        watch = _sheet(wb, "watch") or wb[wb.sheetnames[0]]
-        category, order, started = None, 0, False
-        for row in watch.iter_rows(min_row=1, max_row=watch.max_row):
-            b = row[1].value if len(row) > 1 else None
-            if b is None or str(b).strip() == "":
-                continue
-            label = str(b).strip()
-            cvals = [row[i].value if len(row) > i else None for i in range(2, 7)]
-            current, threshold, direction, _status, note = cvals
-            is_header = "📁" in label or (
-                all(v in (None, "") for v in (current, threshold, direction))
-            )
-            if "📁" in label:
-                category = label.replace("📁", "").strip()
-                started = True
-                continue
-            if not started or is_header:
-                continue  # summary block above first 📁 header, or stray header
-            dirn = None
-            if direction:
-                dl = str(direction).lower()
-                dirn = "above" if "above" in dl else "below" if "below" in dl else None
-            note = str(note).strip() if note else ""
-            fetcher = wire_label(label)
-            order += 1
-            cur = c.execute(
-                "INSERT INTO indicators(label,category,threshold_raw,threshold_num,"
-                "direction,seed_note,fetcher,is_manual,sort_order) "
-                "VALUES(?,?,?,?,?,?,?,?,?)",
-                (label, category or "Uncategorized",
-                 str(threshold).strip() if threshold is not None else None,
-                 _num(threshold), dirn, note, fetcher,
-                 0 if fetcher else 1, order),
-            )
-            ind_id = cur.lastrowid
-            if current is not None and str(current).strip() != "":
-                val = _num(current)
-                db.record(
-                    c, ind_id,
-                    value=val,
-                    value_text=None if val is not None else str(current).strip(),
-                    source=note or "seed workbook (no note)",
-                    source_count=1,
-                    asof=_note_date(note, "2026-07-16"),
-                )
-            report["indicators"] += 1
-            if not fetcher:
-                report["unwired"].append(label)
-
+        _parse_watch(c, _sheet(wb, "watch") or wb[wb.sheetnames[0]], report)
         fals = _sheet(wb, "falsif")
         if fals:
-            fo = 0
-            for row in fals.iter_rows(min_row=1, max_row=fals.max_row):
-                b = row[1].value if len(row) > 1 else None
-                if not b or len(str(b).strip()) < 4 or "falsif" in str(b).lower():
-                    continue
-                fo += 1
-                status = row[2].value if len(row) > 2 else None
-                detail = row[3].value if len(row) > 3 else None
-                c.execute(
-                    "INSERT INTO falsifiers(name,status,detail,sort_order) "
-                    "VALUES(?,?,?,?)",
-                    (str(b).strip(),
-                     str(status).strip() if status else None,
-                     str(detail).strip() if detail else None, fo),
-                )
-            report["falsifiers"] = fo
-
+            _parse_falsifiers(c, fals, report)
         opp = _sheet(wb, "opportunit")
         if opp:
-            # Authoritative constants + preserve every formula for the export
-            # round-trip and for replicating the tab's math exactly.
-            wbf = openpyxl.load_workbook(path, data_only=False)
-            oppf = wbf[opp.title]
-            formulas = {}
-            for r in oppf.iter_rows():
-                for cell in r:
-                    if isinstance(cell.value, str) and cell.value.startswith("="):
-                        formulas[cell.coordinate] = cell.value
-            db.set_meta(c, "opp_formulas", json.dumps(formulas))
-            for r in opp.iter_rows():
-                for cell in r:
-                    v = cell.value
-                    if isinstance(v, (int, float)):
-                        if abs(v - config.OPP_ATH_CLOSE) < 1:
-                            db.set_meta(c, "opp_ath_close", v)
-                        elif abs(v - config.OPP_CASH_BASELINE) < 2:
-                            db.set_meta(c, "opp_cash_baseline", v)
-                        elif 0.02 < v < 0.06:
-                            db.set_meta(c, "opp_sgov_rate", v)
-                        elif 2.0 < v < 6.0:
-                            db.set_meta(c, "opp_sgov_rate", v / 100)
-                    elif isinstance(v, datetime):
-                        d = v.strftime("%Y-%m-%d")
-                        if d == config.OPP_ATH_DATE:
-                            db.set_meta(c, "opp_ath_date", d)
-                        else:
-                            db.set_meta(c, "opp_sellout_date", d)
-            db.set_meta(c, "opp_source", f"seed workbook '{opp.title}' tab")
-
+            _parse_opp(c, opp, path)
         logt = _sheet(wb, "log")
         if logt:
-            n = 0
-            for row in logt.iter_rows(min_row=1, max_row=logt.max_row):
-                vals = [row[i].value if len(row) > i else None for i in range(1, 5)]
-                if not vals[0] or str(vals[0]).strip().lower() in ("date", "b"):
-                    continue
-                d = vals[0]
-                d = d.strftime("%Y-%m-%d") if isinstance(d, datetime) else str(d)
-                c.execute(
-                    "INSERT INTO update_log(date,title,type,note) VALUES(?,?,?,?)",
-                    (d, str(vals[1] or ""), str(vals[2] or ""), str(vals[3] or "")),
-                )
-                n += 1
-            report["log_rows"] = n
+            _parse_log(c, logt, report)
 
-        db.set_meta(c, "seed_imported_at", db.now_iso())
         db.set_meta(c, "seed_path", str(path))
+
+    _calibrate(report)
+
+    with db.conn() as c:
+        db.set_meta(c, "seed_imported_at", db.now_iso())
         db.set_meta(c, "seed_import_report", json.dumps(report))
         db.log(c, "Seed workbook imported", "system",
-               f"{report['indicators']} indicators, {report['falsifiers']} falsifiers, "
-               f"{report['log_rows']} log rows from {path.name}; "
-               f"unwired (manual until wired): {len(report['unwired'])}")
+               f"{report['indicators']} indicators, {report['falsifiers']} "
+               f"falsifiers, {report['log_rows']} log rows from {path.name}; "
+               f"first live fetch OK for {report['first_fetch']}; unit scales "
+               f"calibrated: {len(report['scaled'])}; manual/unwired: "
+               f"{len(report['unwired'])} ({', '.join(report['unwired'][:8])}"
+               f"{'…' if len(report['unwired']) > 8 else ''})")
     return report

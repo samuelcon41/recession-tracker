@@ -10,9 +10,10 @@ STALE_AFTER = {
     "fred:CCSA": 10, "fred:ICSA": 10, "fred:IC4WSA": 10,          # weekly
     "fred:UMCSENT": 45, "fred:RSXFS": 45, "fred:EXHOSLUSM495S": 45,
     "fred:HSN1F": 45, "fred:JTSJOL": 55, "fred:UNRATE": 45,       # monthly
-    "fred:MORTGAGE30US": 10,
-    "nahb_hmi": 45, "hormuz_transits": 12,
-    "kalshi": 5, "polymarket": 5,
+    "fred:SAHMREALTIME": 45, "fred:PSAVERT": 60, "fred:PERMIT": 45,
+    "fred:MORTGAGE30US": 10, "payrolls_change": 45,
+    "nahb_hmi": 45, "hormuz_transits": 12, "gas_months": 45,
+    "kalshi": 7, "kalshi_gas": 7, "kalshi_gdp": 7, "polymarket": 7,
     None: 60,  # manual/judgment rows nag after two months
 }
 DEFAULT_STALE = 4  # market + daily series
@@ -21,6 +22,8 @@ DEFAULT_STALE = 4  # market + daily series
 def stale_after(fetcher):
     if fetcher in STALE_AFTER:
         return STALE_AFTER[fetcher]
+    if fetcher and fetcher.startswith("fred_yoy:"):
+        return 45  # monthly YoY series
     return DEFAULT_STALE
 
 

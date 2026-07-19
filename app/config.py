@@ -7,8 +7,23 @@ SEED_DIR = ROOT / "seed"
 SEED_FILENAME = "Recession_Indicators_Tracker.xlsx"
 DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "tracker.db"
-EXPORT_DIR = DATA_DIR / "exports"
 BACKUP_DIR = DATA_DIR / "backups"
+
+# Durable xlsx artifacts belong in Claude Drive (Sam's standing preference) —
+# that folder gets nightly local backup + Backblaze. Fall back to local data/
+# if Drive isn't mounted so an export never fails.
+_DRIVE_EXPORTS = Path.home() / (
+    "Library/CloudStorage/GoogleDrive-samuelcon41@gmail.com/My Drive/"
+    "Claude Drive/Projects/recession-tracker/exports"
+)
+_LOCAL_EXPORTS = DATA_DIR / "exports"
+
+
+def export_dir():
+    if _DRIVE_EXPORTS.parent.exists():
+        _DRIVE_EXPORTS.mkdir(exist_ok=True)
+        return _DRIVE_EXPORTS
+    return _LOCAL_EXPORTS
 
 # Drive inbox watched for the seed workbook (Sam can drop it there from any device)
 DRIVE_INBOX = Path.home() / (

@@ -100,6 +100,26 @@ def crack_spread():
             "asof": max(p["asof"] for p in parts.values())}
 
 
+def xly_spy_rel():
+    """XLY vs SPY ~30-calendar-day relative return, as a fraction (workbook's
+    consumer-discretionary underperformance signal)."""
+    from datetime import datetime, timedelta
+    rets = {}
+    for sym in ("XLY", "SPY"):
+        h = yf.Ticker(sym).history(period="3mo", interval="1d")
+        if h.empty or len(h) < 15:
+            return None
+        cutoff = h.index[-1] - timedelta(days=30)
+        base = h[h.index <= cutoff]
+        if base.empty:
+            return None
+        rets[sym] = float(h["Close"].iloc[-1]) / float(base["Close"].iloc[-1]) - 1
+    return {"value": round(rets["XLY"] - rets["SPY"], 4),
+            "source": "computed: XLY vs SPY 30-day relative, Yahoo Finance",
+            "source_count": 1,
+            "asof": h.index[-1].strftime("%Y-%m-%d")}
+
+
 def sp_drawdown():
     """% from ATH close. ATH constant comes from meta (seed workbook)."""
     from .. import config, db

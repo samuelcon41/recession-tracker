@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS indicators (
     seed_note TEXT,
     fetcher TEXT,                  -- key into fetchers.WIRING; NULL = manual/judgment row
     is_manual INTEGER NOT NULL DEFAULT 0,
+    scale REAL NOT NULL DEFAULT 1, -- source units -> workbook units
+    calibrated INTEGER NOT NULL DEFAULT 0, -- scale locked after first good fetch
     sort_order INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS observations (
