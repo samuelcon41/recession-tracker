@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Awaiting seed workbook</h1>
+<p>The indicator registry is built by parsing the seed Excel file — it has not
+been imported yet. Drop <code>{{ filename }}</code> into either:</p>
+<ul>
+  <li><code>{{ seed_dir }}</code> (on the mini), or</li>
+  <li><code>{{ inbox }}</code> (Google Drive → ClaudeWorkspace-Inbox, from any device)</li>
+</ul>
+<p>The scheduler checks every 10 minutes and imports automatically — or click:</p>
+<form method="post" action="/admin/import"><button>Import now</button></form>
+{% endblock %}

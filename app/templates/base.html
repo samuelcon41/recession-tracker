@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recession Tracker</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav>
+  <a href="/">Watch</a>
+  <a href="/falsifiers">Falsifiers</a>
+  <a href="/opportunity">Opportunity&nbsp;Cost</a>
+  <a href="/log">Update&nbsp;Log</a>
+  <a href="/manual">Manual&nbsp;Entry</a>
+  <form method="post" action="/export" class="inline"><button>⬇ Excel</button></form>
+  <form method="post" action="/admin/refresh" class="inline"><button>↻ Refresh</button></form>
+  <span class="review {% if review_days <= 30 %}hot{% endif %}">
+    Sept-30 review: T−{{ review_days }}d
+  </span>
+</nav>
+
+{% for a in alerts %}
+<div class="banner alert">
+  <strong>⚠ {{ a.message }}</strong>
+  <span class="dim">{{ a.fired_at[:16] }}</span>
+  <form method="post" action="/alerts/{{ a.id }}/dismiss" class="inline">
+    <button>dismiss</button></form>
+</div>
+{% endfor %}
+{% for w in warnings %}
+<div class="banner warn">⚙ {{ w }}</div>
+{% endfor %}
+
+<main>{% block body %}{% endblock %}</main>
+</body>
+</html>

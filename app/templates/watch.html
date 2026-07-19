@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Recession Watch
+  <span class="pill {% if triggered %}trig{% else %}ok{% endif %}">
+    {{ triggered }}/{{ total }} triggered</span>
+</h1>
+
+<div class="cats">
+  {% for cat, d in categories %}
+  <div class="cat {{ d.level|lower }}">
+    <div class="cat-name">{{ cat }}</div>
+    <div class="cat-count">{{ d.triggered }}/{{ d.total }}</div>
+    <div class="cat-level">{{ d.level }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<table>
+<thead><tr>
+  <th>Indicator</th><th>Value</th><th>Threshold</th><th>Status</th>
+  <th>Trend</th><th>Source / note</th>
+</tr></thead>
+<tbody>
+{% set ns = namespace(cat=None) %}
+{% for r in rows %}
+  {% if r.ind.category != ns.cat %}
+    {% set ns.cat = r.ind.category %}
+    <tr class="cat-row"><td colspan="6">📁 {{ ns.cat }}</td></tr>
+  {% endif %}
+  <tr class="{% if r.status == 'TRIGGERED' %}row-trig{% endif %}">
+    <td>{{ r.ind.label }}</td>
+    <td class="num">
+      {% if r.obs %}
+        {{ r.obs.value if r.obs.value is not none else r.obs.value_text }}
+        {% if r.obs.source_count < 2 %}<span class="flag" title="single source">⚑1</span>
+        {% else %}<span class="conf" title="two-source confirmed">✓2</span>{% endif %}
+        {% if r.stale %}<span class="stale" title="as of {{ r.obs.asof }}">STALE {{ r.age }}d</span>
+        {% elif r.age is not none and r.age > 0 %}<span class="dim">{{ r.age }}d</span>{% endif %}
+      {% else %}—{% endif %}
+    </td>
+    <td class="num dim">{{ r.ind.threshold_raw or '' }}
+        {% if r.ind.direction %}<br><small>{{ r.ind.direction }} warns</small>{% endif %}</td>
+    <td><span class="st st-{{ r.status|lower|replace(' ','') }}">{{ r.status }}</span></td>
+    <td>{{ r.spark|safe }}</td>
+    <td class="note">{{ r.obs.source if r.obs else r.ind.seed_note or '' }}</td>
+  </tr>
+{% endfor %}
+</tbody>
+</table>
+{% endblock %}

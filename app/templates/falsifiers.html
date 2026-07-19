@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Pre-registered Falsifiers</h1>
+<div class="countdown {% if review_days <= 30 %}hot{% endif %}">
+  Hard review {{ review_date }} — <strong>T−{{ review_days }} days</strong>.
+  Rulings are Sam's alone; nothing here auto-scores.
+</div>
+
+{% if not falsifiers %}
+<p class="dim">Falsifiers load from the seed workbook's falsifier tab on import.</p>
+{% endif %}
+
+{% for f in falsifiers %}
+<div class="falsifier">
+  <h3>#{{ f.sort_order }} — {{ f.name }}</h3>
+  {% if f.detail %}<p class="dim">{{ f.detail }}</p>{% endif %}
+  <p>Status: <strong>{{ f.status or 'OPEN' }}</strong>
+     {% if f.ruled_at %}<span class="dim">ruled {{ f.ruled_at[:10] }}: {{ f.ruling }}</span>{% endif %}</p>
+  <form method="post" action="/falsifiers/{{ f.id }}/rule" class="rule-form">
+    <input name="status_new" placeholder="new status (e.g. FALSIFIED / STANDS / AMBIGUOUS)" required>
+    <input name="note" placeholder="justification — required" required>
+    <button>Rule</button>
+  </form>
+</div>
+{% endfor %}
+{% endblock %}

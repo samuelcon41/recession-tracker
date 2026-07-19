@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Update Log <span class="dim">(append-only)</span></h1>
+<form method="post" action="/log" class="log-form">
+  <input name="title" placeholder="title" required>
+  <select name="type_">
+    <option>manual</option><option>threshold</option><option>note</option>
+  </select>
+  <input name="note" placeholder="note — required" required>
+  <button>Append</button>
+</form>
+<table>
+<thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Note</th></tr></thead>
+<tbody>
+{% for e in entries %}
+<tr><td class="nowrap">{{ e.date }}</td><td>{{ e.title }}</td>
+    <td><span class="type type-{{ e.type }}">{{ e.type }}</span></td>
+    <td class="note">{{ e.note }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endblock %}

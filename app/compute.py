@@ -1,0 +1,37 @@
+"""Opportunity Cost — the honesty scoreboard (handoff §3.3). Live computation:
+cash baseline earning SGOV since the sell-out date vs. the same dollars held
+at S&P from the ATH close. Constants come from the seed workbook's
+Opportunity Cost tab (meta table); until the seed is imported the handoff-spec
+constants are used and flagged provisional.
+"""
+from datetime import datetime, date
+
+from . import config, db
+
+
+def opportunity_cost():
+    with db.conn() as c:
+        cash0 = float(db.get_meta(c, "opp_cash_baseline", config.OPP_CASH_BASELINE))
+        rate = float(db.get_meta(c, "opp_sgov_rate", config.OPP_SGOV_RATE))
+        ath = float(db.get_meta(c, "opp_ath_close", config.OPP_ATH_CLOSE))
+        ath_date = db.get_meta(c, "opp_ath_date", config.OPP_ATH_DATE)
+        sellout = db.get_meta(c, "opp_sellout_date", config.OPP_SELLOUT_DATE)
+        provisional = db.get_meta(c, "opp_source") is None
+        sp = c.execute(
+            "SELECT o.value, o.asof, o.source FROM observations o "
+            "JOIN indicators i ON i.id=o.indicator_id "
+            "WHERE i.fetcher='sp500' AND o.value IS NOT NULL "
+            "ORDER BY o.fetched_at DESC LIMIT 1").fetchone()
+    if sp is None:
+        return None
+    days = (date.today() - datetime.strptime(sellout, "%Y-%m-%d").date()).days
+    cash_now = cash0 * (1 + rate * days / 365)          # simple SGOV accrual
+    equity_now = cash0 * (sp["value"] / ath)            # same $ held from ATH
+    return {
+        "cash_baseline": cash0, "rate": rate, "days": days,
+        "sellout": sellout, "ath": ath, "ath_date": ath_date,
+        "sp_now": sp["value"], "sp_asof": sp["asof"], "sp_source": sp["source"],
+        "cash_now": cash_now, "equity_now": equity_now,
+        "edge": cash_now - equity_now,   # positive = selling out is ahead
+        "provisional": provisional,
+    }

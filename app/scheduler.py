@@ -1,0 +1,118 @@
+"""APScheduler wiring (handoff §5) + the refresh core.
+
+Refresh discipline:
+  - fetch failure -> no write; the last good value keeps its original date and
+    the dashboard shows a STALE badge (never write a guess)
+  - a value is written only when it or its as-of date changed (delta-only)
+  - each run that changed anything appends ONE Update Log row
+"""
+import sqlite3
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+
+from . import config, db, alerts, registry, status
+from .fetchers import run_fetcher
+
+MARKET = {"sp500", "vix", "wti", "brent", "btc", "rbob", "ulsd",
+          "crack_spread", "sp_drawdown"}
+GAS = {"gas_price", "gas_months", "nahb_hmi"}
+PORT = {"hormuz_transits"}
+PRED = {"kalshi", "polymarket"}
+# order matters: raw prices before values computed from them
+PRIORITY = ["sp500", "rbob", "ulsd", "wti", "gas_price"]
+
+
+def _ordered(inds):
+    return sorted(inds, key=lambda i: (
+        PRIORITY.index(i["fetcher"]) if i["fetcher"] in PRIORITY else 99))
+
+
+def refresh(group_name, keys=None, is_close=0):
+    """Fetch every wired indicator in `keys` (None = all wired)."""
+    changes, flips = [], []
+    with db.conn() as c:
+        inds = c.execute(
+            "SELECT * FROM indicators WHERE fetcher IS NOT NULL").fetchall()
+    for ind in _ordered(inds):
+        f = ind["fetcher"]
+        if keys is not None and f not in keys and not (
+                "fred" in (keys or set()) and f.startswith("fred:")):
+            continue
+        obs = run_fetcher(f)
+        if obs is None:
+            continue  # stale badge handles it; never write a guess
+        with db.conn() as c:
+            last = db.latest(c, ind["id"])
+            changed = (last is None or last["value"] != obs["value"]
+                       or last["asof"] != obs["asof"])
+            if changed or is_close:
+                old_status = status.evaluate(ind, last)
+                db.record(c, ind["id"], value=obs["value"],
+                          source=obs["source"],
+                          source_count=obs["source_count"],
+                          asof=obs["asof"], is_close=is_close)
+                new_status = status.evaluate(ind, db.latest(c, ind["id"]))
+                if changed:
+                    old_v = last["value"] if last else None
+                    changes.append(f"{ind['label']}: {old_v} → {obs['value']}")
+                if old_status != new_status:
+                    flips.append((ind["label"], old_status, new_status))
+    with db.conn() as c:
+        alerts.evaluate(c, flips)
+        if changes:
+            db.log(c, f"Auto-refresh ({group_name})", "auto",
+                   f"{len(changes)} updated: " + "; ".join(changes)[:1500])
+    return changes
+
+
+def seed_watch():
+    """First-boot helper: import the seed workbook the moment it appears,
+    then run the full first refresh so the stale cells self-heal (§7)."""
+    with db.conn() as c:
+        n = c.execute("SELECT COUNT(*) n FROM indicators").fetchone()["n"]
+    if n or not registry.seed_present():
+        return
+    try:
+        registry.import_seed()
+    except (RuntimeError, sqlite3.Error):
+        return
+    refresh("first import — full sweep")
+
+
+def nightly_snapshot():
+    """05:45 — xlsx snapshot + SQLite copy into data/backups, keep 30."""
+    from . import export
+    config.BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = db.today()
+    try:
+        if registry.seed_present():
+            export.build(config.BACKUP_DIR, log_row=False)
+    except Exception:
+        pass
+    with db.conn() as c:  # consistent online copy
+        c.execute("VACUUM INTO ?", (str(config.BACKUP_DIR / f"tracker-{stamp}.db"),))
+    backups = sorted(config.BACKUP_DIR.iterdir(), key=lambda p: p.name)
+    for p in backups[:-60]:  # 30 days × (db + xlsx)
+        p.unlink()
+
+
+def start():
+    tz = config.TZ
+    s = BackgroundScheduler(timezone=tz)
+    s.add_job(lambda: refresh("market", MARKET),
+              CronTrigger(day_of_week="mon-fri", hour="6-12", minute="0,30", timezone=tz))
+    s.add_job(lambda: refresh("market close", MARKET, is_close=1),
+              CronTrigger(day_of_week="mon-fri", hour=13, minute=5, timezone=tz))
+    s.add_job(lambda: refresh("FRED daily", {"fred"}),
+              CronTrigger(hour=6, minute=0, timezone=tz))
+    s.add_job(lambda: refresh("gas/NAHB daily", GAS),
+              CronTrigger(hour=6, minute=0, timezone=tz))
+    s.add_job(lambda: refresh("PortWatch daily", PORT),
+              CronTrigger(hour=6, minute=10, timezone=tz))
+    s.add_job(lambda: refresh("prediction markets daily", PRED),
+              CronTrigger(hour=6, minute=15, timezone=tz))
+    s.add_job(nightly_snapshot, CronTrigger(hour=5, minute=45, timezone=tz))
+    s.add_job(seed_watch, "interval", minutes=10)
+    s.start()
+    return s

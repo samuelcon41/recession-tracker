@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Opportunity Cost — the honesty scoreboard</h1>
+{% if opp is none %}
+<p class="dim">Needs at least one S&P 500 observation. Run a refresh.</p>
+{% else %}
+{% if opp.provisional %}
+<div class="banner warn">Constants are the handoff-spec values (seed workbook's
+Opportunity Cost tab not yet imported — its math becomes authoritative on import).</div>
+{% endif %}
+<div class="opp-grid">
+  <div class="opp-card">
+    <div class="opp-label">Cash path (SGOV {{ '%.2f'|format(opp.rate*100) }}%)</div>
+    <div class="opp-big">${{ '{:,.0f}'.format(opp.cash_now) }}</div>
+    <div class="dim">${{ '{:,.0f}'.format(opp.cash_baseline) }} since {{ opp.sellout }}
+      ({{ opp.days }} days)</div>
+  </div>
+  <div class="opp-card">
+    <div class="opp-label">If held at S&P from ATH</div>
+    <div class="opp-big">${{ '{:,.0f}'.format(opp.equity_now) }}</div>
+    <div class="dim">S&P {{ '{:,.2f}'.format(opp.sp_now) }} ({{ opp.sp_asof }})
+      vs ATH {{ '{:,.2f}'.format(opp.ath) }} ({{ opp.ath_date }})</div>
+  </div>
+  <div class="opp-card {% if opp.edge >= 0 %}ahead{% else %}behind{% endif %}">
+    <div class="opp-label">Sell-out edge</div>
+    <div class="opp-big">{{ '+' if opp.edge >= 0 else '−' }}${{ '{:,.0f}'.format(opp.edge|abs) }}</div>
+    <div class="dim">{{ 'cash is ahead' if opp.edge >= 0 else 'the market is ahead' }}</div>
+  </div>
+</div>
+<p class="dim">Source: {{ opp.sp_source }}. Updates on every S&P fetch.</p>
+{% endif %}
+{% endblock %}

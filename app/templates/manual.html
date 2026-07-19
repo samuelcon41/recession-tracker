@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Manual Entry <span class="dim">(judgment rows — never auto-written)</span></h1>
+{% if not manual_inds %}
+<p class="dim">Judgment rows appear after the seed workbook imports.</p>
+{% endif %}
+{% for m in manual_inds %}
+<div class="manual-row">
+  <h3>{{ m.ind.label }}</h3>
+  <p class="dim">
+    {% if m.obs %}Current: <strong>{{ m.obs.value if m.obs.value is not none
+      else m.obs.value_text }}</strong> — {{ m.obs.source }} (as of {{ m.obs.asof }})
+    {% else %}No value recorded yet.{% endif %}
+  </p>
+  <form method="post" action="/manual/{{ m.ind.id }}" class="rule-form">
+    <input name="value" placeholder="new value" required>
+    <input name="note" placeholder="source / reasoning — required" required>
+    <button>Record</button>
+  </form>
+</div>
+{% endfor %}
+{% endblock %}
