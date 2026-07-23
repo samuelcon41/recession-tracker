@@ -15,6 +15,7 @@ dashboard's STALE badge handles display — never write a guess). Values are in
 the SOURCE's native units; the per-indicator `scale` calibrated at import
 converts them to the workbook's units.
 """
+import logging
 import re
 
 # judgment rows — never auto-written (handoff §1.3)
@@ -80,28 +81,42 @@ def wire_label(label):
     return None
 
 
+def _redact(msg):
+    """Strip API keys from error text before it can reach a log."""
+    return re.sub(r"api_key=[^&\s'\"]+", "api_key=REDACTED", str(msg))
+
+
 def run_fetcher(key):
-    """Dispatch a fetcher key. Returns observation dict or None."""
+    """Dispatch a fetcher key. Returns observation dict or None.
+
+    EVERY dispatch path goes through the same try/except — a single failing
+    source must degrade to None (stale badge), never abort the caller's loop
+    (2026-07-21: a transient FRED 500 on the first series skipped the whole
+    20-indicator FRED group because fred:/fred_yoy: returned before the try).
+    """
     from . import market, fred, gas, portwatch, predmkt
     if key.startswith("fred:"):
-        return fred.fetch(key.split(":", 1)[1])
-    if key.startswith("fred_yoy:"):
-        return fred.fetch_yoy(key.split(":", 1)[1])
-    fn = {
-        "sp500": market.sp500, "vix": market.vix, "wti": market.wti,
-        "brent": market.brent, "btc": market.btc, "rbob": market.rbob,
-        "ulsd": market.ulsd, "crack_spread": market.crack_spread,
-        "sp_drawdown": market.sp_drawdown, "xly_spy_rel": market.xly_spy_rel,
-        "payrolls_change": fred.payrolls_change,
-        "gas_price": gas.gas_price, "gas_months": gas.gas_months,
-        "hormuz_transits": portwatch.hormuz_transits,
-        "kalshi": predmkt.kalshi, "kalshi_gas": predmkt.kalshi_gas,
-        "kalshi_gdp": predmkt.kalshi_gdp, "polymarket": predmkt.polymarket,
-        "nahb_hmi": gas.nahb_hmi,
-    }.get(key)
+        fn = lambda: fred.fetch(key.split(":", 1)[1])
+    elif key.startswith("fred_yoy:"):
+        fn = lambda: fred.fetch_yoy(key.split(":", 1)[1])
+    else:
+        fn = {
+            "sp500": market.sp500, "vix": market.vix, "wti": market.wti,
+            "brent": market.brent, "btc": market.btc, "rbob": market.rbob,
+            "ulsd": market.ulsd, "crack_spread": market.crack_spread,
+            "sp_drawdown": market.sp_drawdown, "xly_spy_rel": market.xly_spy_rel,
+            "payrolls_change": fred.payrolls_change,
+            "gas_price": gas.gas_price, "gas_months": gas.gas_months,
+            "hormuz_transits": portwatch.hormuz_transits,
+            "kalshi": predmkt.kalshi, "kalshi_gas": predmkt.kalshi_gas,
+            "kalshi_gdp": predmkt.kalshi_gdp, "polymarket": predmkt.polymarket,
+            "nahb_hmi": gas.nahb_hmi,
+        }.get(key)
     if fn is None:
         return None
     try:
         return fn()
-    except Exception:
+    except Exception as e:
+        logging.getLogger("tracker.fetch").warning(
+            "fetcher %s failed: %s: %s", key, type(e).__name__, _redact(e))
         return None

@@ -12,6 +12,23 @@ import httpx
 from .. import db
 
 
+def _price_fraction(m):
+    """Kalshi price as a fraction. The API dropped its integer-cent fields
+    (last_price/yes_bid/yes_ask) in favor of *_dollars strings ~2026-07 —
+    prefer those, keep the cent fields as a fallback for older responses."""
+    lp, yb, ya = (m.get("last_price_dollars"), m.get("yes_bid_dollars"),
+                  m.get("yes_ask_dollars"))
+    if lp or yb:
+        price = float(lp) if lp else None
+        if not price and yb and ya:
+            price = (float(yb) + float(ya)) / 2
+        return price or None
+    price = m.get("last_price") or m.get("yes_bid")
+    if not price and m.get("yes_bid") is not None and m.get("yes_ask") is not None:
+        price = (m["yes_bid"] + m["yes_ask"]) / 2
+    return float(price) / 100 if price else None  # cents -> fraction
+
+
 def _kalshi_market(ticker):
     """Price of one Kalshi market as a probability FRACTION (workbook units)."""
     if not ticker:
@@ -19,20 +36,16 @@ def _kalshi_market(ticker):
     r = httpx.get(f"https://api.elections.kalshi.com/trade-api/v2/markets/{ticker}",
                   timeout=20)
     r.raise_for_status()
-    m = r.json().get("market") or {}
-    price = m.get("last_price") or m.get("yes_bid")
-    if not price and m.get("yes_bid") is not None and m.get("yes_ask") is not None:
-        price = (m["yes_bid"] + m["yes_ask"]) / 2
+    price = _price_fraction(r.json().get("market") or {})
     if not price:
         return None
-    return {"value": round(float(price) / 100, 3),  # cents -> fraction
+    return {"value": round(price, 3),
             "source": f"Kalshi {ticker} (prediction market price)",
             "source_count": 1, "asof": db.today()}
 
 
 def kalshi():
     # verified 2026-07-19: series KXRECSSNBER, year market KXRECSSNBER-26
-    # (currently no liquidity — returns None until it trades)
     return _kalshi_market(os.environ.get("KALSHI_MARKET", "KXRECSSNBER-26"))
 
 

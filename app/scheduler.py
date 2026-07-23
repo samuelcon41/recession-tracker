@@ -6,6 +6,7 @@ Refresh discipline:
   - a value is written only when it or its as-of date changed (delta-only)
   - each run that changed anything appends ONE Update Log row
 """
+import logging
 import sqlite3
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -15,10 +16,12 @@ from . import config, db, alerts, registry, status
 from .fetchers import run_fetcher
 
 MARKET = {"sp500", "vix", "wti", "brent", "btc", "rbob", "ulsd",
-          "crack_spread", "sp_drawdown"}
+          "crack_spread", "sp_drawdown", "xly_spy_rel"}
 GAS = {"gas_price", "gas_months", "nahb_hmi"}
 PORT = {"hormuz_transits"}
-PRED = {"kalshi", "polymarket"}
+# kalshi_gdp/kalshi_gas no-op until their .env tickers are set, but they
+# belong here so they start fetching the moment tickers land
+PRED = {"kalshi", "kalshi_gdp", "kalshi_gas", "polymarket"}
 # order matters: raw prices before values computed from them
 PRIORITY = ["sp500", "rbob", "ulsd", "wti", "gas_price"]
 
@@ -42,7 +45,14 @@ def refresh(group_name, keys=None, is_close=0):
             f.startswith("fred") or f == "payrolls_change")
         if keys is not None and f not in keys and not in_fred_group:
             continue
-        obs = run_fetcher(f)
+        try:
+            obs = run_fetcher(f)
+        except Exception as e:
+            # run_fetcher contains failures itself; this guards fetchers added
+            # outside its dispatch so one source can never abort the group
+            logging.getLogger("tracker.refresh").warning(
+                "%s: %s raised %s", group_name, f, type(e).__name__)
+            obs = None
         if obs is None:
             continue  # stale badge handles it; never write a guess
         scale = ind["scale"]
