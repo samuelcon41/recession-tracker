@@ -114,6 +114,9 @@ def build(out_dir=None, log_row=True):
             if conv.exists():
                 shutil.copy2(conv, out)
 
+    # Publish to Claude Drive on Tank (best-effort; local copy is authoritative)
+    config.publish_export(out)
+
     if log_row:
         with db.conn() as c:
             db.log(c, "Excel export generated", "export", out.name)

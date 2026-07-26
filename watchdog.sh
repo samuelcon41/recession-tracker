@@ -33,4 +33,8 @@ fred_d=$(sqlite3 "$tmp" "SELECT CAST(julianday('now')-julianday(MAX(o.fetched_at
 [[ -n "$fred_d" && "$fred_d" -lt 5 ]] || fail "FRED group stale" \
     "No FRED-group write in ${fred_d:-unknown} days (limit 5). Check ~/recession-tracker/data/server.log for 'fetcher fred:' warnings."
 
+# Success heartbeat. Without this the script is SILENT on success, so its
+# StandardOutPath never changes mtime and an external "did this job run?"
+# check (~/bin/job-watchdog) cannot distinguish healthy-and-quiet from dead.
+print -r -- "$(date '+%Y-%m-%d %H:%M:%S') ok — dashboard 200, pipeline <30h, FRED <5d"
 exit 0

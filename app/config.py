@@ -9,21 +9,42 @@ DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "tracker.db"
 BACKUP_DIR = DATA_DIR / "backups"
 
-# Durable xlsx artifacts belong in Claude Drive (Sam's standing preference) —
-# that folder gets nightly local backup + Backblaze. Fall back to local data/
-# if Drive isn't mounted so an export never fails.
-_DRIVE_EXPORTS = Path.home() / (
-    "Library/CloudStorage/GoogleDrive-samuelcon41@gmail.com/My Drive/"
-    "Claude Drive/Projects/recession-tracker/exports"
-)
+# Durable xlsx artifacts belong in Claude Drive (Sam's standing preference), but
+# Claude Drive moved to Tank on 2026-07-25 and this app runs under launchd, which
+# cannot write /Volumes/Media (TCC). So exports are written locally and PUBLISHED
+# to the Drive via loopback WebDAV — see publish_export() below. The old
+# CloudStorage path is a FROZEN mirror as of 07-25; writing there stranded
+# exports outside the backed-up drive.
 _LOCAL_EXPORTS = DATA_DIR / "exports"
+DRIVE_EXPORTS_REL = "Projects/recession-tracker/exports"
+_PUBLISH_BIN = Path.home() / "bin/claude-drive-put"
 
 
 def export_dir():
-    if _DRIVE_EXPORTS.parent.exists():
-        _DRIVE_EXPORTS.mkdir(exist_ok=True)
-        return _DRIVE_EXPORTS
+    _LOCAL_EXPORTS.mkdir(parents=True, exist_ok=True)
     return _LOCAL_EXPORTS
+
+
+def publish_export(path):
+    """Push a finished export into Claude Drive. Never fatal: the local copy is
+    the real artifact, so a Drive hiccup must not fail the export."""
+    import logging
+    import subprocess
+    if not _PUBLISH_BIN.exists():
+        return False
+    try:
+        p = subprocess.run([str(_PUBLISH_BIN), str(path),
+                            "%s/%s" % (DRIVE_EXPORTS_REL, Path(path).name)],
+                           timeout=180, capture_output=True)
+    except Exception as e:
+        logging.getLogger(__name__).warning("drive publish failed: %r", e)
+        return False
+    if p.returncode != 0:
+        logging.getLogger(__name__).warning(
+            "drive publish failed: %s",
+            (p.stdout or b"").decode("utf-8", "replace").strip())
+        return False
+    return True
 
 # Drive inbox watched for the seed workbook (Sam can drop it there from any device)
 DRIVE_INBOX = Path.home() / (
