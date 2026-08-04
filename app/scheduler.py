@@ -7,6 +7,7 @@ Refresh discipline:
   - each run that changed anything appends ONE Update Log row
 """
 import logging
+import math
 import sqlite3
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -55,6 +56,14 @@ def refresh(group_name, keys=None, is_close=0):
             obs = None
         if obs is None:
             continue  # stale badge handles it; never write a guess
+        if obs["value"] is None or not math.isfinite(obs["value"]):
+            # a NaN survives every arithmetic step below but binds as NULL in
+            # sqlite, so it dies on the observations CHECK constraint and
+            # aborts the whole group run (seen 2x from Yahoo, 2026-07-29)
+            logging.getLogger("tracker.refresh").warning(
+                "%s: %s returned non-finite value %r — skipped",
+                group_name, f, obs["value"])
+            continue
         scale = ind["scale"]
         if not ind["calibrated"] and obs["value"] not in (None, 0):
             # source unreachable at import time (e.g. FRED pre-key) — lock the

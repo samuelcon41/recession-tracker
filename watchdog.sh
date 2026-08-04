@@ -33,8 +33,17 @@ fred_d=$(sqlite3 "$tmp" "SELECT CAST(julianday('now')-julianday(MAX(o.fetched_at
 [[ -n "$fred_d" && "$fred_d" -lt 5 ]] || fail "FRED group stale" \
     "No FRED-group write in ${fred_d:-unknown} days (limit 5). Check ~/recession-tracker/data/server.log for 'fetcher fred:' warnings."
 
+# Nightly 05:45 export must exist for TODAY in the local (authoritative) dir.
+# Only the local copy is checkable here: the Tank publish target is TCC-gated
+# against launchd, and this outage class already went silent once (07-27 →
+# 08-02, stale in-process code). Publish failures log 'drive publish failed'
+# in server.log via claude-drive-put's nonzero exit.
+exp="/Users/samuelcondon/recession-tracker/data/exports/Recession_Indicators_Tracker_$(date '+%Y-%m-%d').xlsx"
+[[ -s "$exp" ]] || fail "nightly export missing" \
+    "No local export for today: $exp. The 05:45 job's export.build() failed or the service is running stale code (commits need launchctl kickstart -k gui/501/com.sam.recession-tracker). Check ~/recession-tracker/data/server.log."
+
 # Success heartbeat. Without this the script is SILENT on success, so its
 # StandardOutPath never changes mtime and an external "did this job run?"
 # check (~/bin/job-watchdog) cannot distinguish healthy-and-quiet from dead.
-print -r -- "$(date '+%Y-%m-%d %H:%M:%S') ok — dashboard 200, pipeline <30h, FRED <5d"
+print -r -- "$(date '+%Y-%m-%d %H:%M:%S') ok — dashboard 200, pipeline <30h, FRED <5d, export today"
 exit 0
