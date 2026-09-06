@@ -100,24 +100,37 @@ def crack_spread():
             "asof": max(p["asof"] for p in parts.values())}
 
 
-def xly_spy_rel():
-    """XLY vs SPY ~30-calendar-day relative return, as a fraction (workbook's
-    consumer-discretionary underperformance signal)."""
-    from datetime import datetime, timedelta
-    rets = {}
-    for sym in ("XLY", "SPY"):
-        h = yf.Ticker(sym).history(period="3mo", interval="1d")
+def _rel_vs_spy(sym):
+    """`sym` vs SPY ~30-calendar-day relative return, as a fraction."""
+    from datetime import timedelta
+    rets, last = {}, None
+    for s in (sym, "SPY"):
+        h = yf.Ticker(s).history(period="3mo", interval="1d")
         if h.empty or len(h) < 15:
             return None
         cutoff = h.index[-1] - timedelta(days=30)
         base = h[h.index <= cutoff]
         if base.empty:
             return None
-        rets[sym] = float(h["Close"].iloc[-1]) / float(base["Close"].iloc[-1]) - 1
-    return {"value": round(rets["XLY"] - rets["SPY"], 4),
-            "source": "computed: XLY vs SPY 30-day relative, Yahoo Finance",
+        rets[s] = float(h["Close"].iloc[-1]) / float(base["Close"].iloc[-1]) - 1
+        last = h.index[-1]
+    return {"value": round(rets[sym] - rets["SPY"], 4),
+            "source": f"computed: {sym} vs SPY 30-day relative, Yahoo Finance",
             "source_count": 1,
-            "asof": h.index[-1].strftime("%Y-%m-%d")}
+            "asof": last.strftime("%Y-%m-%d")}
+
+
+def xly_spy_rel():
+    """Consumer-discretionary underperformance signal (workbook row)."""
+    return _rel_vs_spy("XLY")
+
+
+def ulta_spy_rel():
+    """Folk 'lipstick indicator' proxy — Sam tracks Ulta specifically (added
+    2026-09-06 07:05 PDT). Direction is contested (cheap-cosmetics resilience
+    vs the 2024-25 read of Ulta softness as consumer stress), so the row is
+    informational: no threshold, never triggers."""
+    return _rel_vs_spy("ULTA")
 
 
 def sp_drawdown():

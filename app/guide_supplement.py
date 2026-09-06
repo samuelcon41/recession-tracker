@@ -78,6 +78,28 @@ WHY IT MATTERS: The second consumer-squeeze channel alongside gas. Urea is made 
     (r"Crack Spread", """WHAT: The 3-2-1 crack spread — refining margin per barrel: (2×RBOB gasoline + 1×ULSD diesel − 3×WTI)/3, all in $/bbl, computed live from NYMEX futures.
 
 WHY IT MATTERS: THE transmission mechanism between crude and the pump. At a record ~$62, refiners are passing scarcity straight through — gas can stay $4+ even if crude eases. Falling back below $30 is your pre-registered NORMALIZATION signal (banner alert) and feeds the gas-side falsifier clock."""),
+    # ---- FOLK INDICATORS block (external, data-only) — added 2026-09-06 07:10 PDT
+    (r"^Ulta vs SPY", """WHAT: Ulta Beauty (ULTA) return minus S&P 500 (SPY) return over the trailing ~30 days, refreshed every 30 min on trading days. Your proxy for the 'lipstick indicator' — Sam tracks Ulta specifically. Quarterly comparable-sales figures go in the note by hand.
+
+WHY IT MATTERS: The folk theory says cheap cosmetics OUTPERFORM in downturns (Lauder, 2001) — but Ulta's 2024-25 softness was read as consumer STRESS. The direction is contested, so this row is informational: read it alongside XLY vs SPY, don't score it."""),
+    (r"^Cardboard Box", """WHAT: Industrial production of paperboard containers (FRED IPN32221S, NAICS 32221, seasonally adjusted), year over year. Volume, not price.
+
+WHY IT MATTERS: The one folk indicator with a real mechanism — nearly everything shipped goes in a box, so box output tracks goods production and shipping demand. Mostly COINCIDENT with industrial production and ISM Manufacturing, and it is monthly with a ~6-week lag, so treat it as confirmation rather than warning."""),
+    (r"^Men's Underwear", """WHAT: PROXY ONLY — advance retail sales at clothing and clothing-accessory stores (FRED RSCCAS, SA), year over year. No public men's-underwear series exists; Circana/NPD panels are paid.
+
+WHY IT MATTERS: Greenspan's claim that men stop replacing underwear first has never been systematically shown. Clothing-store sales YoY is the closest free read on the same 'deferrable basics' behavior — negative YoY is the folk 'trigger' if you want one."""),
+    (r"^McDonald's", """WHAT: Manual quarterly entry — McDonald's US comparable sales and the company's own commentary on low-income traffic (earnings calls). No automatable feed.
+
+WHY IT MATTERS: The genuinely useful one for a trade-down thesis: in 2024-25 the company itself flagged low-income visits falling. Quarterly and backward-looking, but it is a large sample of real consumer behavior rather than survey sentiment."""),
+    (r"^Champagne", """WHAT: Manual entry — US champagne shipments (Comité Champagne, annual) and/or Census sparkling-wine imports (HS 2204.10, monthly).
+
+WHY IT MATTERS: Celebration spending tracks the wealth effect and tends to LAG downturns rather than lead them. Color, not signal."""),
+    (r"^Stripper Index", """WHAT: Manual entry — anecdotal reports of falling club spend/tips. No data source exists; this is internet folklore (circulating since 2022).
+
+WHY IT MATTERS: It is an anecdote about discretionary cash spending. XLY vs SPY is the same idea with actual money-weighted data behind it."""),
+    (r"^Hemline", """WHAT: Manual entry — the 1926 Taylor claim that skirt lengths track the economy. Kept on the record as folklore.
+
+WHY IT MATTERS: It doesn't. Van Baardwijk & Franses (2010) found hemlines FOLLOW the economy with roughly a three-year lag, which makes this useless as a warning. Listed so the folk set is complete, not because it carries information."""),
 ]
 
 

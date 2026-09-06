@@ -49,6 +49,28 @@ tail -f ~/recession-tracker/data/server.log
 Failed fetches never write — the last good value keeps its date and the
 dashboard shows STALE with the age. Delta-only Update Log rows.
 
+## Adding indicator rows (since 2026-09-06 07:20 PDT)
+The seed workbook is the schema. To add rows: append them to `Recession Watch`
+in `seed/Recession_Indicators_Tracker.xlsx` (label / current / threshold /
+direction / note — leave threshold+direction blank for informational rows),
+mirror the file to `~/ClaudeDrive/Projects/recession-tracker/` (archive the old
+copy under `~/ClaudeDrive/Archive/recession-tracker/`), add a `WIRING` pattern
+if a feed exists, then:
+
+    venv/bin/python -c "from app import registry; print(registry.sync_seed())"
+    launchctl kickstart -k gui/501/com.sam.recession-tracker
+
+`sync_seed` is idempotent — it inserts only labels not yet registered, seeds
+observation #1 from column C, and first-fetches/calibrates the new wired rows.
+**The kickstart is not optional**: APScheduler runs in-process, so code and
+wiring changes do nothing until the service restarts (this cost 8 nightly
+exports in July).
+
+Category blocks whose name starts with `FOLK INDICATORS` are excluded from the
+headline `x/45` count and `/api/summary` (`status.is_scored`). The folk block
+(7 rows: Ulta/SPY, cardboard IP YoY, clothing-sales proxy, McDonald's,
+champagne, stripper, hemline) was added 2026-09-06; 3 wired, 4 manual.
+
 ## Excel export
 Dashboard → "⬇ Excel". Loads the pristine seed as template, updates values
 (in workbook units — see scale note below), appends `Source: {source}, {date}`

@@ -105,7 +105,7 @@ def seed_present():
     return find_seed() is not None
 
 
-def _parse_watch(c, watch, report):
+def _parse_watch(c, watch, report, skip_labels=()):
     category, order, started = None, 0, False
     for row in watch.iter_rows(min_row=1, max_row=watch.max_row):
         b = row[1].value if len(row) > 1 else None
@@ -131,6 +131,10 @@ def _parse_watch(c, watch, report):
         note = str(note).strip() if note else ""
         fetcher = wire_label(label)
         order += 1
+        if label in skip_labels:
+            continue  # sync_seed: already registered, never touch it
+        if "added" in report:
+            report["added"].append(label)
         cur = c.execute(
             "INSERT INTO indicators(label,category,threshold_raw,threshold_num,"
             "direction,seed_note,fetcher,is_manual,sort_order) "
@@ -290,11 +294,13 @@ def calibrate_indicator(c, ind, fetched_value):
     return scale
 
 
-def _calibrate(report):
+def _calibrate(report, only_ids=None):
     """Import-time calibration sweep + first live observations."""
     with db.conn() as c:
         inds = c.execute(
             "SELECT * FROM indicators WHERE fetcher IS NOT NULL").fetchall()
+    if only_ids is not None:
+        inds = [i for i in inds if i["id"] in only_ids]
     inds = sorted(inds, key=lambda i: (
         CALIBRATE_FIRST.index(i["fetcher"])
         if i["fetcher"] in CALIBRATE_FIRST else 99))
@@ -313,6 +319,34 @@ def _calibrate(report):
         if scale != 1:
             report["scaled"][ind["label"]] = scale
         report["first_fetch"] += 1
+
+
+def sync_seed(path=None):
+    """Idempotent follow-up to import_seed (added 2026-09-06 07:10 PDT): add
+    Watch rows present in the seed workbook but not yet registered (labels are
+    UNIQUE), seed their observation #1, then calibrate + first-fetch ONLY the
+    new wired rows. Existing rows are never touched. Before this, a new row
+    (fertilizer, 07-19) meant hand-inserting — import_seed refuses to run once
+    data exists."""
+    path = Path(path) if path else find_seed()
+    if path is None:
+        raise FileNotFoundError("seed workbook not found")
+    report = {"added": [], "unwired": [], "indicators": 0, "first_fetch": 0,
+              "no_first_fetch": [], "scaled": {}}
+    with db.conn() as c:
+        have = {r["label"] for r in c.execute("SELECT label FROM indicators")}
+        before = {r["id"] for r in c.execute("SELECT id FROM indicators")}
+        wb = openpyxl.load_workbook(path, data_only=True)
+        _parse_watch(c, _sheet(wb, "watch") or wb[wb.sheetnames[0]], report,
+                     skip_labels=have)
+        new_ids = {r["id"] for r in c.execute("SELECT id FROM indicators")} - before
+    if new_ids:
+        _calibrate(report, only_ids=new_ids)
+        with db.conn() as c:
+            db.log(c, "Seed rows synced", "system",
+                   f"{len(report['added'])} added from {path.name}: "
+                   + "; ".join(report["added"])[:1400])
+    return report
 
 
 def import_seed(force=False):

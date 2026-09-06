@@ -85,8 +85,9 @@ def watch(request: Request):
             })
     ctx["rows"] = rows
     ctx["categories"] = status.category_rollup(cat_rows)
-    ctx["triggered"] = sum(1 for r in rows if r["status"] == "TRIGGERED")
-    ctx["total"] = len(rows)
+    scored = [r for r in rows if status.is_scored(r["ind"])]
+    ctx["triggered"] = sum(1 for r in scored if r["status"] == "TRIGGERED")
+    ctx["total"] = len(scored)
     return tpl.TemplateResponse(ctx["request"], "watch.html", ctx)
 
 
@@ -204,7 +205,8 @@ def manual_entry(iid: int, value: str = Form(""), note: str = Form("")):
 def api_summary():
     """Tile stats for the Homepage dashboard widget."""
     with db.conn() as c:
-        inds = c.execute("SELECT * FROM indicators").fetchall()
+        inds = [i for i in c.execute("SELECT * FROM indicators").fetchall()
+                if status.is_scored(i)]
         triggered = sum(1 for i in inds
                         if status.evaluate(i, db.latest(c, i["id"])) == "TRIGGERED")
         n_alerts = len(alerts.active(c))

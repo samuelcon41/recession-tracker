@@ -23,6 +23,14 @@ STALE_AFTER = {
 }
 DEFAULT_STALE = 4  # market + daily series
 
+FOLK_PREFIX = "FOLK INDICATORS"  # seed category block added 2026-09-06
+
+
+def is_scored(ind):
+    """Folk rows (external, data-only) never feed the headline x/N count —
+    they are color, not signal; the 45 scored rows keep their denominator."""
+    return not str(ind["category"]).upper().startswith(FOLK_PREFIX)
+
 
 def stale_after(fetcher):
     if fetcher in STALE_AFTER:

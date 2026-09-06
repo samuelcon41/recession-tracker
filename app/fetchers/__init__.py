@@ -27,6 +27,11 @@ JUDGMENT = [
 ]
 
 WIRING = [
+    # folk indicators (external, data-only block; added 2026-09-06) — listed
+    # first so the generic patterns below (retail sales, S&P) can't claim them
+    (r"\bulta\b", "ulta_spy_rel"),
+    (r"cardboard|paperboard", "fred_yoy:IPN32221S"),
+    (r"underwear", "fred_yoy:RSCCAS"),
     (r"months.*gas|gas.*≥.*month|gas.*>=.*month", "gas_months"),
     (r"transits?|portwatch", "hormuz_transits"),
     (r"crack", "crack_spread"),
@@ -105,6 +110,7 @@ def run_fetcher(key):
             "brent": market.brent, "btc": market.btc, "rbob": market.rbob,
             "ulsd": market.ulsd, "crack_spread": market.crack_spread,
             "sp_drawdown": market.sp_drawdown, "xly_spy_rel": market.xly_spy_rel,
+            "ulta_spy_rel": market.ulta_spy_rel,
             "payrolls_change": fred.payrolls_change,
             "gas_price": gas.gas_price, "gas_months": gas.gas_months,
             "hormuz_transits": portwatch.hormuz_transits,
