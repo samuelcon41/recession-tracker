@@ -64,6 +64,12 @@ def refresh(group_name, keys=None, is_close=0):
                 "%s: %s returned non-finite value %r — skipped",
                 group_name, f, obs["value"])
             continue
+        if is_close and f == "sp_drawdown" and obs.get("level"):
+            # record CLOSE highs only; a new high re-bases the -10/-20/-30
+            # tranches (Deployment Triggers Rule 2: the ACTUAL all-time high)
+            from .fetchers import market
+            if market.record_close_high(obs["level"], obs["asof"]):
+                obs = run_fetcher(f) or obs  # recompute vs the new anchor
         scale = ind["scale"]
         if not ind["calibrated"] and obs["value"] not in (None, 0):
             # source unreachable at import time (e.g. FRED pre-key) — lock the

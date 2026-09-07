@@ -133,16 +133,48 @@ def ulta_spy_rel():
     return _rel_vs_spy("ULTA")
 
 
-def sp_drawdown():
-    """% from ATH close. ATH constant comes from meta (seed workbook)."""
+def running_ath(c):
+    """(close, date) of the RUNNING all-time-high close. Lives in meta
+    sp_ath_close/sp_ath_date, seeded from the workbook's opp_ath_* constants.
+    Kept separate from opp_ath_*: those are the SELL-OUT reference the
+    Opportunity Cost page compares against and must never move."""
     from .. import config, db
+    ath = db.get_meta(c, "sp_ath_close", None)
+    if ath is None:
+        ath = db.get_meta(c, "opp_ath_close", config.OPP_ATH_CLOSE)
+        date = db.get_meta(c, "opp_ath_date", config.OPP_ATH_DATE)
+    else:
+        date = db.get_meta(c, "sp_ath_date", "")
+    return float(ath), date
+
+
+def record_close_high(level, asof):
+    """Called from the 13:05 close snapshot only (Rule 2: the anchor is the
+    actual record CLOSE, so intraday prints never move it). Fixed 2026-09-06
+    17:40 PDT: the anchor was a frozen constant (7609.78) while the index
+    closed at 7718.60, so every -10/-20/-30 tranche sat ~1.4% too low."""
+    from .. import db
+    with db.conn() as c:
+        ath, _ = running_ath(c)
+        if level > ath:
+            db.set_meta(c, "sp_ath_close", f"{level:.2f}")
+            db.set_meta(c, "sp_ath_date", asof)
+            db.log(c, "New S&P all-time-high close", "auto",
+                   f"^GSPC {level:.2f} on {asof} (prior ATH {ath:.2f}); "
+                   f"drawdown anchor + deployment tranches re-based")
+            return True
+    return False
+
+
+def sp_drawdown():
+    """% from the RUNNING all-time-high close (see running_ath)."""
+    from .. import db
     q = sp500()
     if q is None:
         return None
     with db.conn() as c:
-        ath = float(db.get_meta(c, "opp_ath_close", config.OPP_ATH_CLOSE))
-        ath_date = db.get_meta(c, "opp_ath_date", config.OPP_ATH_DATE)
+        ath, ath_date = running_ath(c)
     val = (q["value"] / ath - 1) * 100
-    return {"value": round(val, 2),
-            "source": f"computed: ^GSPC {q['value']:.2f} vs ATH {ath} ({ath_date})",
+    return {"value": round(val, 2), "level": q["value"],
+            "source": f"computed: ^GSPC {q['value']:.2f} vs ATH {ath:.2f} ({ath_date})",
             "source_count": q["source_count"], "asof": q["asof"]}

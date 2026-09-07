@@ -71,6 +71,16 @@ headline `x/45` count and `/api/summary` (`status.is_scored`). The folk block
 (7 rows: Ulta/SPY, cardboard IP YoY, clothing-sales proxy, McDonald's,
 champagne, stripper, hemline) was added 2026-09-06; 3 wired, 4 manual.
 
+## S&P all-time-high anchor (since 2026-09-06 17:40 PDT)
+`sp_drawdown` and the -10/-20/-30 deployment tranches key off a RUNNING record
+close held in meta `sp_ath_close` / `sp_ath_date`, updated only by the 13:05
+close snapshot when a close exceeds it (Deployment Triggers Rule 2: the actual
+ATH, never intraday). Seeded 7798.99 (2026-08-13). The workbook constants
+`opp_ath_close` / `opp_ath_date` (7609.78, 2026-06-02) are the SELL-OUT
+reference the Opportunity Cost page compares against and never move. Before
+this fix the anchor was frozen at 7609.78 while the index closed 2.5% higher,
+so every tranche sat ~2.5% too low.
+
 ## Excel export
 Dashboard → "⬇ Excel". Loads the pristine seed as template, updates values
 (in workbook units — see scale note below), appends `Source: {source}, {date}`
