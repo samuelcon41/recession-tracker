@@ -50,14 +50,40 @@ def kalshi():
 
 
 def kalshi_gdp():
-    """The workbook's GDP-definition recession row (2 consecutive negative
-    quarters). Ticker unknown until identified — set KALSHI_GDP_MARKET."""
+    """The workbook's GDP-definition recession row. Kalshi lists no such
+    market (verified 2026-09-22 across 40 pages of open events) — the row was
+    RETIRED on Sam's ruling 2026-09-22 08:05 PDT; kept only so a future
+    KALSHI_GDP_MARKET can revive it via the seed workbook."""
     return _kalshi_market(os.environ.get("KALSHI_GDP_MARKET", ""))
 
 
+GAS_SERIES = "KXAAAGASM"  # monthly "Gas prices in the US in <Mon YYYY>?" strike ladder
+
+
+def _pick_gas_market(strike=4.0):
+    """Ticker of the earliest-closing OPEN market at `strike` in the monthly
+    AAA-gas series — so the row rolls to the next month's contract the day the
+    current one settles (auto-roll built on Sam's ruling 2026-09-22 08:05 PDT).
+    Verified 2026-09-22: KXAAAGASM-26SEP30-4.00 'Will average gas prices be
+    above $4.00?' at 99c. None when the strike is absent."""
+    r = httpx.get("https://api.elections.kalshi.com/trade-api/v2/markets",
+                  params={"series_ticker": GAS_SERIES, "status": "open",
+                          "limit": 200}, timeout=20)
+    r.raise_for_status()
+    cands = [m for m in r.json().get("markets", [])
+             if m.get("floor_strike") is not None
+             and abs(float(m["floor_strike"]) - strike) < 1e-6]
+    if not cands:
+        return None
+    return min(cands, key=lambda m: m.get("close_time") or "")["ticker"]
+
+
 def kalshi_gas():
-    """Monthly AAA-gas-above-$4 market. Set KALSHI_GAS_MARKET when found."""
-    return _kalshi_market(os.environ.get("KALSHI_GAS_MARKET", ""))
+    """Monthly AAA-gas-above-$4 market. KALSHI_GAS_MARKET pins a ticker;
+    otherwise the current month's $4.00 strike (KALSHI_GAS_STRIKE) is picked."""
+    ticker = os.environ.get("KALSHI_GAS_MARKET") or _pick_gas_market(
+        float(os.environ.get("KALSHI_GAS_STRIKE", "4.0")))
+    return _kalshi_market(ticker)
 
 
 def polymarket():

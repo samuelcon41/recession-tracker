@@ -80,6 +80,25 @@ latest observation (a hand entry's later asof would otherwise block the feed
 under the never-regress guard). First use: Credit Card Delinquency Rate →
 `fred:DRCCLACBS` (quarterly; STALE_AFTER 240d).
 
+## Retiring a row (first done 2026-09-22 08:15 PDT — Kalshi GDP-definition recession)
+Never delete a seed row (the col-F status formulas below it would shift onto
+the wrong rows): BLANK its label/current/note cells so the parser and the
+export skip it, mirror the workbook to Claude Drive (archive the prior copy),
+then in the DB `db.log` an archive note carrying every observation and
+`DELETE` the observations + indicator. The headline denominator drops.
+
+## Guidance-cut scoring (Sam's rulings 2026-09-22)
+Discretionary Earnings Cuts (Q) counts 2-source-verified cuts on
+consumer/demand/gas grounds at 1.0 each; a WITHHELD/deferred outlook on those
+grounds scores 0.5. Rate-driven homebuilder cuts count when consumer/demand
+language is present (Lennar 9/16).
+
+## Kalshi gas row auto-roll (since 2026-09-22)
+`predmkt.kalshi_gas` picks the earliest-closing OPEN market at the $4.00
+strike in the monthly `KXAAAGASM` series, so the row follows each month's
+contract with no config; `KALSHI_GAS_MARKET` pins a ticker, `KALSHI_GAS_STRIKE`
+changes the strike.
+
 ## S&P all-time-high anchor (since 2026-09-06 17:40 PDT)
 `sp_drawdown` and the -10/-20/-30 deployment tranches key off a RUNNING record
 close held in meta `sp_ath_close` / `sp_ath_date`, updated only by the 13:05
