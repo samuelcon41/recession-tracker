@@ -32,7 +32,14 @@ def opportunity_cost():
                 "WHERE i.fetcher='sp_drawdown' AND o.value IS NOT NULL "
                 "ORDER BY o.fetched_at DESC LIMIT 1").fetchone()
             if sp is not None:
-                sp_now = round(ath * (1 + sp["value"]), 2)
+                # the drawdown is measured against the RUNNING record close
+                # (market.running_ath, since 2026-09-06), NOT the sell-out
+                # reference `ath` — deriving with `ath` understated the index
+                # by the gap between the two (2.4% on 2026-09-22) and flipped
+                # the scoreboard's sign. Fixed 2026-09-22 08:00 PDT.
+                from .fetchers.market import running_ath
+                level_anchor, _ = running_ath(c)
+                sp_now = round(level_anchor * (1 + sp["value"]), 2)
     if sp is None:
         return None
     days = (date.today() - datetime.strptime(sellout, "%Y-%m-%d").date()).days

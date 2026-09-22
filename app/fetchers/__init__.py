@@ -23,13 +23,16 @@ JUDGMENT = [
     r"strait.*status|hormuz.*status|strait of hormuz(?!.*transit)",
     r"guidance",
     r"challenger",
-    r"delinquen",
+    # NY Fed HHDC aggregate has no FRED series; card delinquency is wired
+    # (fred:DRCCLACBS) since 2026-09-22 on Sam's ruling
+    r"household.*delinquen",
 ]
 
 WIRING = [
     # folk indicators (external, data-only block; added 2026-09-06) — listed
     # first so the generic patterns below (retail sales, S&P) can't claim them
     (r"\bulta\b", "ulta_spy_rel"),
+    (r"credit card delinquen|DRCCLACBS", "fred:DRCCLACBS"),
     (r"cardboard|paperboard", "fred_yoy:IPN32221S"),
     (r"underwear", "fred_yoy:RSCCAS"),
     (r"months.*gas|gas.*≥.*month|gas.*>=.*month", "gas_months"),

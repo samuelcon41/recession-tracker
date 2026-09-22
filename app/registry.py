@@ -349,6 +349,31 @@ def sync_seed(path=None):
     return report
 
 
+def rewire_existing():
+    """Wire rows imported as manual that now match a WIRING pattern (added
+    2026-09-22 07:50 PDT for Credit Card Delinquency -> fred:DRCCLACBS on
+    Sam's ruling). NULL -> wired transitions only; never un-wires. Newly wired
+    rows are first-fetched + calibrated directly (as the import sweep does) so
+    the feed's own reference-period asof becomes the latest observation rather
+    than sitting behind a hand entry's later asof under the never-regress guard."""
+    report = {"rewired": [], "first_fetch": 0, "no_first_fetch": [], "scaled": {}}
+    ids = set()
+    with db.conn() as c:
+        for r in c.execute("SELECT id, label FROM indicators WHERE fetcher IS NULL").fetchall():
+            key = wire_label(r["label"])
+            if key:
+                c.execute("UPDATE indicators SET fetcher=?, is_manual=0 WHERE id=?",
+                          (key, r["id"]))
+                report["rewired"].append(f"{r['label']} -> {key}")
+                ids.add(r["id"])
+    if ids:
+        _calibrate(report, only_ids=ids)
+        with db.conn() as c:
+            db.log(c, "Rows wired to live feeds", "system",
+                   "; ".join(report["rewired"])[:1400])
+    return report
+
+
 def import_seed(force=False):
     """Full import: registry, falsifiers, opp-cost constants, log history,
     seed values as observation #1, then calibration + first live sweep."""

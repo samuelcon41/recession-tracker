@@ -71,6 +71,15 @@ headline `x/45` count and `/api/summary` (`status.is_scored`). The folk block
 (7 rows: Ulta/SPY, cardboard IP YoY, clothing-sales proxy, McDonald's,
 champagne, stripper, hemline) was added 2026-09-06; 3 wired, 4 manual.
 
+## Wiring a row that was imported as manual (since 2026-09-22 07:50 PDT)
+Add/adjust the `WIRING` pattern (and loosen `JUDGMENT` if it was catching the
+label), then `venv/bin/python -c "from app import registry; print(registry.rewire_existing())"`
++ kickstart. `rewire_existing` only promotes NULL → wired, first-fetches and
+calibrates the row directly so the feed's reference-period asof becomes the
+latest observation (a hand entry's later asof would otherwise block the feed
+under the never-regress guard). First use: Credit Card Delinquency Rate →
+`fred:DRCCLACBS` (quarterly; STALE_AFTER 240d).
+
 ## S&P all-time-high anchor (since 2026-09-06 17:40 PDT)
 `sp_drawdown` and the -10/-20/-30 deployment tranches key off a RUNNING record
 close held in meta `sp_ath_close` / `sp_ath_date`, updated only by the 13:05
@@ -79,7 +88,11 @@ ATH, never intraday). Seeded 7798.99 (2026-08-13). The workbook constants
 `opp_ath_close` / `opp_ath_date` (7609.78, 2026-06-02) are the SELL-OUT
 reference the Opportunity Cost page compares against and never move. Before
 this fix the anchor was frozen at 7609.78 while the index closed 2.5% higher,
-so every tranche sat ~2.5% too low.
+so every tranche sat ~2.5% too low. The Opportunity Cost page derives the S&P level
+from the drawdown row: it must use the RUNNING anchor for that derivation
+(compute.opportunity_cost, fixed 2026-09-22) while still comparing against the
+sell-out reference — mixing the two understated the index by the gap between
+the anchors and flipped the scoreboard's sign for 16 days.
 
 ## Excel export
 Dashboard → "⬇ Excel". Loads the pristine seed as template, updates values

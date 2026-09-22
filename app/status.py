@@ -12,6 +12,7 @@ from datetime import datetime, date
 # two-month-lag families (PCE, G.19, UMich-on-FRED).
 STALE_AFTER = {
     "fred:CCSA": 18,                                    # weekly, 2-wk ref lag
+    "fred:DRCCLACBS": 240,  # quarterly, ref-period dated, ~7-wk release lag
     "fred:ICSA": 12, "fred:IC4WSA": 12, "fred:MORTGAGE30US": 12,
     "fred:UMCSENT": 100, "fred:PSAVERT": 100, "fred:HSN1F": 100,
     "fred:RSXFS": 80, "fred:EXHOSLUSM495S": 80, "fred:JTSJOL": 100,
