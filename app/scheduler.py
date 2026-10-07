@@ -18,7 +18,7 @@ from .fetchers import run_fetcher
 
 MARKET = {"sp500", "vix", "wti", "brent", "btc", "rbob", "ulsd",
           "crack_spread", "sp_drawdown", "xly_spy_rel", "ulta_spy_rel"}
-GAS = {"gas_price", "gas_months", "nahb_hmi"}
+GAS = {"gas_price", "gas_months", "nahb_hmi", "gulf_output", "cuts_90d"}  # 06:00 daily
 PORT = {"hormuz_transits"}
 # kalshi_gdp/kalshi_gas no-op until their .env tickers are set, but they
 # belong here so they start fetching the moment tickers land

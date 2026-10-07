@@ -32,6 +32,8 @@ WIRING = [
     # folk indicators (external, data-only block; added 2026-09-06) — listed
     # first so the generic patterns below (retail sales, S&P) can't claim them
     (r"\bulta\b", "ulta_spy_rel"),
+    (r"gulf crude output|pre-war", "gulf_output"),        # Phase 2, 2026-10-07
+    (r"earnings cuts", "cuts_90d"),                       # trailing-90d ledger, 2026-10-07
     (r"credit card delinquen|DRCCLACBS", "fred:DRCCLACBS"),
     (r"cardboard|paperboard", "fred_yoy:IPN32221S"),
     (r"underwear", "fred_yoy:RSCCAS"),
@@ -102,7 +104,8 @@ def run_fetcher(key):
     (2026-07-21: a transient FRED 500 on the first series skipped the whole
     20-indicator FRED group because fred:/fred_yoy: returned before the try).
     """
-    from . import market, fred, gas, portwatch, predmkt
+    from . import market, fred, gas, portwatch, predmkt, oil
+    from .. import cuts
     if key.startswith("fred:"):
         fn = lambda: fred.fetch(key.split(":", 1)[1])
     elif key.startswith("fred_yoy:"):
@@ -120,6 +123,7 @@ def run_fetcher(key):
             "kalshi": predmkt.kalshi, "kalshi_gas": predmkt.kalshi_gas,
             "kalshi_gdp": predmkt.kalshi_gdp, "polymarket": predmkt.polymarket,
             "nahb_hmi": gas.nahb_hmi,
+            "gulf_output": oil.gulf_output_vs_prewar, "cuts_90d": cuts.fetch,
         }.get(key)
     if fn is None:
         return None

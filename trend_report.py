@@ -21,13 +21,14 @@ REPORTS = Path.home() / "ClaudeDrive/Reports"
 MD2DOCX = Path.home() / "bin/md2docx"
 ALERT = Path.home() / "bin/server-alert"
 FALSIFIERS = [
-    ("F1 — guidance cuts on consumer/gas grounds (bar: ≥3)", ["label:Discretionary Earnings Cuts (Q)"]),
+    ("F1 — guidance cuts on consumer/gas grounds (bar: ≥3)", ["cuts_90d"]),
     ("F2 — real spending holds (retail YoY > 0 and spending YoY > 1%)", ["fred_yoy:RRSFS", "fred_yoy:PCEC96"]),
     ("F3 — household delinquency flat/down two quarters", ["label:Total Household Debt Delinquency"]),
     ("F4 — fear fades while gas > $4 (UMich > 60)", ["fred:UMCSENT", "gas_price"]),
     ("F6 — labor absorbs the layoff wave", ["fred:UNRATE", "fred:CCSA", "payrolls_change", "fred:SAHMREALTIME", "fred:IC4WSA"]),
+    ("F5 — gas-side clock (starts when Gulf output ≥ 95% of Feb for 2 months)", ["gulf_output", "gas_price"]),
 ]
-SUPPLY = ["brent", "wti", "crack_spread", "gas_price", "gas_months", "hormuz_transits", "fred_yoy:WPU0652"]
+SUPPLY = ["gulf_output", "label:Global oil inventory draw since Feb 2026 (M bbl)", "brent", "wti", "crack_spread", "gas_price", "gas_months", "hormuz_transits", "fred_yoy:WPU0652"]
 MARKETS = ["sp_drawdown", "vix", "fred:BAMLH0A0HYM2", "fred:BAMLC0A0CM", "fred:MORTGAGE30US", "label:Shiller CAPE Ratio", "fred:DFF", "fred:T10Y3M", "xly_spy_rel"]
 PRED = ["polymarket", "kalshi", "kalshi_gas"]
 

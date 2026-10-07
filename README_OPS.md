@@ -80,6 +80,20 @@ latest observation (a hand entry's later asof would otherwise block the feed
 under the never-regress guard). First use: Credit Card Delinquency Rate →
 `fred:DRCCLACBS` (quarterly; STALE_AFTER 240d).
 
+## Supply-side rows + cut ledger (Phase 2, Sam's rulings 2026-10-07 09:01 PDT)
+`fetchers/oil.py` → "Gulf crude output vs pre-war": EIA STEO API (EIA_API_KEY)
+sum of COPR_SA+COPR_IZ+COPR_KU+COPR_IR+PAPR_TC+PAPR_QA for the latest month
+before the current one ÷ the same sum for 2026-02 (fraction; below 0.90 warns;
+STALE_AFTER 45d; daily in the 06:00 gas group). "Global oil inventory draw
+since Feb 2026 (M bbl)" is MANUAL from the IEA OMR highlights (mid-month).
+Falsifier #5's clock now starts when the output ratio is ≥ 0.95 for two
+consecutive months (was: verified Strait reopening). Hormuz transits = AIS-
+visible only. The cut row is a TRAILING-90-DAY ledger score (`app/cuts.py`;
+events in meta `cut_events`; `python -m app.cuts list|add`); rules: 2-source
+cut/withdrawal by a ≥$5B-revenue name = 1.0, withheld outlook = 0.5, non-US
+only with significant US share. Sheet rows are found by LABEL, never by DB id
+(the 2026-10-07 first pass asserted on row 27 = the DB id and aborted — safely).
+
 ## Trend view + monthly trend report (Sam's rulings 2026-10-06 21:09 PDT)
 Sam does not make binary falsifier rulings; he watches trends. `app/trend.py`
 scores every thresholded, scored row's 30- and 90-day move (vs what the

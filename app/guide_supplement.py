@@ -97,6 +97,16 @@ WHY IT MATTERS: Celebration spending tracks the wealth effect and tends to LAG d
     (r"^Stripper Index", """WHAT: Manual entry — anecdotal reports of falling club spend/tips. No data source exists; this is internet folklore (circulating since 2022).
 
 WHY IT MATTERS: It is an anecdote about discretionary cash spending. XLY vs SPY is the same idea with actual money-weighted data behind it."""),
+    # ---- Phase 2 supply rows + cut ledger — added 2026-10-07 09:15 PDT
+    (r"^Gulf crude output", """WHAT: Oil output of Saudi Arabia, Iraq, Kuwait and Iran (crude) plus the UAE and Qatar (all liquids), from EIA's monthly Short-Term Energy Outlook, as a share of the February 2026 pre-war level. Auto-updates; EIA restates history each edition.
+
+WHY IT MATTERS: THE controlling supply number. A 'closed' Strait no longer means oil is cut off — Saudi barrels go by pipeline to the Red Sea, UAE barrels to Fujairah, the rest crosses under escort or dark and changes ships offshore. If output climbs back toward 95% while Hormuz stays 'closed', the shock is fading; if pipeline or Red Sea attacks keep output shut in, it is real whatever Tehran says. Below 90% warns. Sept 2026: 75%."""),
+    (r"^Global oil inventory draw", """WHAT: Cumulative change in observed global oil stocks since February 2026, million barrels, from the IEA's monthly Oil Market Report (positive = drawn down). Manual, mid-month.
+
+WHY IT MATTERS: The one number that nets everything — production lost, bypass gains, demand destroyed, stock released. Inventories have been covering the gap at ~2.8 million b/d; when the draw stops, the shock is over regardless of Hormuz. Above 250 M bbl warns. Aug 2026: 507."""),
+    (r"^Discretionary Earnings Cuts", """WHAT: Trailing-90-day score of verified consumer-discretionary guidance CUTS on consumer, demand, fuel or affordability grounds. Rules (Sam): two independent sources per name; revenue ≥ $5B; a cut or withdrawal = 1.0, a withheld outlook = 0.5; non-US names only with significant US share. Recomputed daily from the events ledger, so it decays as cuts age out.
+
+WHY IT MATTERS: Companies saying it out loud, with the quarter-reset artifact removed so it reads as a trend. Threshold 5 (above warns) = broad corporate confirmation. History: Q2 2026 = 2, Q3 2026 = 7.5 (this-quarter counting)."""),
     (r"^Hemline", """WHAT: Manual entry — the 1926 Taylor claim that skirt lengths track the economy. Kept on the record as folklore.
 
 WHY IT MATTERS: It doesn't. Van Baardwijk & Franses (2010) found hemlines FOLLOW the economy with roughly a three-year lag, which makes this useless as a warning. Listed so the folk set is complete, not because it carries information."""),

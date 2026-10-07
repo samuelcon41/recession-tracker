@@ -14,6 +14,7 @@ STALE_AFTER = {
     "fred:CCSA": 18,                                    # weekly, 2-wk ref lag
     "fred:DRCCLACBS": 240,  # quarterly, ref-period dated, ~7-wk release lag
     "fred_yoy:IPN32221S": 120,  # NAICS-detail IP publishes 2-3 months late (Sam 2026-09-22)
+    "gulf_output": 45,  # monthly STEO, reference-period dated, ~1-week release lag
     "fred:ICSA": 12, "fred:IC4WSA": 12, "fred:MORTGAGE30US": 12,
     "fred:UMCSENT": 100, "fred:PSAVERT": 100, "fred:HSN1F": 100,
     "fred:RSXFS": 80, "fred:EXHOSLUSM495S": 80, "fred:JTSJOL": 100,
