@@ -37,6 +37,14 @@ button { background: var(--accent); color: #fff; border: 0; border-radius: 6px;
   vertical-align: middle; }
 .pill.ok { background: var(--ok); color: #fff; }
 .pill.trig { background: var(--trig); color: #fff; }
+.pill.tr { background: var(--panel); border: 1px solid var(--line); color: var(--fg);
+  margin-left: 6px; }
+.legend { color: var(--dim); font-size: .8rem; margin: -4px 0 12px; }
+.tr { font-size: .72rem; white-space: nowrap; margin-top: 2px; }
+.tr span { margin-right: 7px; }
+.tr-for { color: var(--trig); font-weight: 700; }
+.tr-against { color: var(--ok); font-weight: 700; }
+.tr-flat, .tr-none { color: var(--dim); }
 
 .cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px; margin-bottom: 18px; }

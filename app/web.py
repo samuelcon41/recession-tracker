@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import alerts, compute, config, db, export, registry, scheduler, status
+from . import alerts, compute, config, db, export, registry, scheduler, status, trend
 
 app = FastAPI(title="Recession Indicators Tracker", docs_url=None, redoc_url=None)
 HERE = Path(__file__).parent
@@ -82,8 +82,12 @@ def watch(request: Request):
                 "stale": age is not None and age > status.stale_after(ind["fetcher"]),
                 "spark": sparkline([r["value"] for r in
                                     db.history(c, ind["id"], 60)]),
+                "trend": trend.row_trends(c, ind, obs),
             })
     ctx["rows"] = rows
+    pairs = [(r["ind"], r["trend"]) for r in rows]
+    ctx["trend30"] = trend.score(pairs, 30)
+    ctx["trend90"] = trend.score(pairs, 90)
     ctx["categories"] = status.category_rollup(cat_rows)
     scored = [r for r in rows if status.is_scored(r["ind"])]
     ctx["triggered"] = sum(1 for r in scored if r["status"] == "TRIGGERED")
@@ -218,7 +222,10 @@ def api_summary():
             "SELECT o.value FROM observations o JOIN indicators i "
             "ON i.id=o.indicator_id WHERE i.fetcher='sp_drawdown' "
             "ORDER BY o.fetched_at DESC LIMIT 1").fetchone()
+        t30 = trend.score([(i, trend.row_trends(c, i, db.latest(c, i["id"])))
+                           for i in inds], 30)
     return {"triggered": f"{triggered}/{len(inds)}",
+            "trend30": f"{t30['for']} for / {t30['against']} against",
             "alerts": n_alerts,
             "gas": f"${gas['value']:.3f}" if gas else "—",
             "sp_vs_ath": f"{dd['value']:+.1%}" if dd else "—"}

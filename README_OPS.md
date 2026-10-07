@@ -80,6 +80,23 @@ latest observation (a hand entry's later asof would otherwise block the feed
 under the never-regress guard). First use: Credit Card Delinquency Rate →
 `fred:DRCCLACBS` (quarterly; STALE_AFTER 240d).
 
+## Trend view + monthly trend report (Sam's rulings 2026-10-06 21:09 PDT)
+Sam does not make binary falsifier rulings; he watches trends. `app/trend.py`
+scores every thresholded, scored row's 30- and 90-day move (vs what the
+dashboard showed then, by fetched_at) as FOR the thesis (toward its trigger
+side), AGAINST, or flat (<1%). The watch page shows the arrows per row and a
+headline score; `/api/summary` carries `trend30`. No threshold is coded —
+ruling D: Sam decides when enough is enough from the data.
+`trend_report.py` (LaunchAgent `com.sam.recession-trend-report`, first Monday
+07:40, proven by kickstart under launchd 2026-10-06) writes
+`~/ClaudeDrive/Reports/<date>-recession-trend.md` + `.docx` (md2docx), appends
+the score to meta `trend_history`, logs a row, and sends an fyi via
+server-alert (rides the 07:05 roll-up). Run by hand: `venv/bin/python trend_report.py`.
+The 90-day window is empty until a row has 90 days of history (2026-10-17 for
+the original rows). The falsifier table and its ruling form stay as information.
+Never `rm` inside ~/ClaudeDrive to reset a test target — compare mtimes or
+move the old file to Archive/ (hard-rules-guard R4 blocks the delete).
+
 ## Retiring a row (first done 2026-09-22 08:15 PDT — Kalshi GDP-definition recession)
 Never delete a seed row (the col-F status formulas below it would shift onto
 the wrong rows): BLANK its label/current/note cells so the parser and the

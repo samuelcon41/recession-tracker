@@ -3,7 +3,11 @@
 <h1>Recession Watch
   <span class="pill {% if triggered %}trig{% else %}ok{% endif %}">
     {{ triggered }}/{{ total }} triggered</span>
+  <span class="pill tr" title="scored rows moving toward (FOR) or away from (AGAINST) the thesis over the window; no threshold — Sam decides when enough is enough">
+    30d trend: <b class="tr-for">{{ trend30.for }} for</b> · <b class="tr-against">{{ trend30.against }} against</b> · {{ trend30.flat }} flat
+    &nbsp;|&nbsp; 90d: <b class="tr-for">{{ trend90.for }}</b> / <b class="tr-against">{{ trend90.against }}</b> / {{ trend90.flat }}</span>
 </h1>
+<p class="legend">Trend column: <span class="tr-for">FOR</span> = moving toward the thesis (recession risk rising) · <span class="tr-against">AGAINST</span> = moving away · flat = under 1% change. Compared with what the dashboard showed 30 and 90 days ago (90d fills in once a row has 90 days of history — from 2026-10-17 for the original rows).</p>
 
 <div class="cats">
   {% for cat, d in categories %}
@@ -41,7 +45,13 @@
     <td class="num dim">{{ r.ind.threshold_raw or '' }}
         {% if r.ind.direction %}<br><small>{{ r.ind.direction }} warns</small>{% endif %}</td>
     <td><span class="st st-{{ r.status|lower|replace(' ','') }}">{{ r.status }}</span></td>
-    <td>{{ r.spark|safe }}</td>
+    <td>{{ r.spark|safe }}
+      <div class="tr">
+      {% for w in (30, 90) %}{% set t = r.trend[w] %}
+        {% if t %}<span class="tr-{{ t.side or 'none' }}" title="{{ w }}d ago: {{ t.past }} ({{ t.past_asof }}) → now; {{ '%+.1f'|format(t.pct * 100) }}%">{{ w }}d {{ t.arrow }}{{ '%+.1f'|format(t.pct * 100) }}%</span>
+        {% else %}<span class="tr-none">{{ w }}d —</span>{% endif %}
+      {% endfor %}
+      </div></td>
     <td class="note">{{ r.obs.source if r.obs else r.ind.seed_note or '' }}</td>
   </tr>
 {% endfor %}
