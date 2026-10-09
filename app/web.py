@@ -95,6 +95,78 @@ def watch(request: Request):
     return tpl.TemplateResponse(ctx["request"], "watch.html", ctx)
 
 
+def _trend_rows(c):
+    inds = c.execute("SELECT * FROM indicators ORDER BY sort_order").fetchall()
+    out = []
+    for ind in inds:
+        obs = db.latest(c, ind["id"])
+        out.append((ind, obs, status.evaluate(ind, obs), trend.row_trends(c, ind, obs)))
+    return out
+
+
+@app.get("/trends", response_class=HTMLResponse)
+def trends(request: Request):
+    """Small-multiple trend charts for every row (Sam's go 2026-10-08 22:05 PDT)."""
+    ctx = common(request)
+    with db.conn() as c:
+        rows = _trend_rows(c)
+        payload = []
+        for ind, obs, st, tr in rows:
+            t30 = tr.get(30) or {}
+            payload.append({
+                "id": ind["id"], "label": ind["label"], "cat": ind["category"], "status": st,
+                "latest": obs["value"] if obs else None, "asof": obs["asof"] if obs else None,
+                "thr": ind["threshold_num"], "dir": ind["direction"],
+                "side30": t30.get("side"), "arrow30": t30.get("arrow"), "pct30": t30.get("pct"),
+                "pts": [[p["asof"], p["value"]] for p in trend.series(c, ind["id"])[-120:]],
+            })
+        first = c.execute("SELECT MIN(fetched_at) f FROM observations").fetchone()["f"]
+    pairs = [(ind, tr) for ind, _o, _s, tr in rows]
+    ctx["days_old"] = (date.today() - datetime.strptime(first[:10], "%Y-%m-%d").date()).days if first else 0
+    ctx["payload"] = payload
+    ctx["trend30"] = trend.score(pairs, 30)
+    ctx["trend90"] = trend.score(pairs, 90)
+    return tpl.TemplateResponse(ctx["request"], "trends.html", ctx)
+
+
+@app.get("/trend/{iid}", response_class=HTMLResponse)
+def trend_detail(request: Request, iid: int):
+    ctx = common(request)
+    with db.conn() as c:
+        ind = c.execute("SELECT * FROM indicators WHERE id=?", (iid,)).fetchone()
+        if not ind:
+            raise HTTPException(404)
+        obs = db.latest(c, iid)
+        pts = trend.series(c, iid)
+        sibs = c.execute("SELECT id, label FROM indicators WHERE category=? AND id<>? ORDER BY sort_order",
+                         (ind["category"], iid)).fetchall()
+        order = [r["id"] for r in c.execute("SELECT id FROM indicators ORDER BY sort_order").fetchall()]
+        i = order.index(iid)
+        ctx.update({
+            "ind": ind, "obs": obs, "status": status.evaluate(ind, obs),
+            "trend": trend.row_trends(c, ind, obs), "pts": pts,
+            "age": status.age_days(obs["asof"]) if obs else None,
+            "stale_after": status.stale_after(ind["fetcher"]),
+            "guide": trend.guide_text(c, ind), "falsifiers": trend.falsifiers_for(ind),
+            "siblings": sibs, "prev_id": order[i - 1] if i > 0 else None,
+            "next_id": order[i + 1] if i + 1 < len(order) else None,
+            "scored": status.is_scored(ind),
+        })
+    return tpl.TemplateResponse(ctx["request"], "trend_detail.html", ctx)
+
+
+@app.get("/api/series/{iid}")
+def api_series(iid: int, days: int = 0):
+    with db.conn() as c:
+        ind = c.execute("SELECT * FROM indicators WHERE id=?", (iid,)).fetchone()
+        if not ind:
+            raise HTTPException(404)
+        obs = db.latest(c, iid)
+        return {"indicator": {k: ind[k] for k in ("id", "label", "category", "fetcher", "threshold_num", "direction", "is_manual")},
+                "status": status.evaluate(ind, obs), "trend": trend.row_trends(c, ind, obs),
+                "points": trend.series(c, iid, days or None)}
+
+
 @app.get("/guide", response_class=HTMLResponse)
 def guide(request: Request):
     """Per-indicator explanations: workbook Indicator Guide text where it

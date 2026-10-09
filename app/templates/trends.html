@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Trends
+  <span class="pill tr">30d: <b class="tr-for">{{ trend30.for }} for</b> · <b class="tr-against">{{ trend30.against }} against</b> · {{ trend30.flat }} flat
+  &nbsp;|&nbsp; 90d: <b class="tr-for">{{ trend90.for }}</b> / <b class="tr-against">{{ trend90.against }}</b> / {{ trend90.flat }}</span>
+</h1>
+<p class="legend">One chart per row, one point per data date (market rows = daily closes). Dashed line = the row's threshold; a red frame = currently triggered. Tap a tile to explore it. The tracker has {{ days_old }} days of history — monthly series show few points until time passes.</p>
+{% set ns = namespace(cat=None) %}
+{% for r in payload %}
+  {% if r.cat != ns.cat %}
+    {% if ns.cat is not none %}</div>{% endif %}
+    {% set ns.cat = r.cat %}
+    <h2 class="guide-cat">📁 {{ r.cat }}</h2><div class="tiles">
+  {% endif %}
+  <a class="tile {% if r.status == 'TRIGGERED' %}trig{% endif %}" href="/trend/{{ r.id }}">
+    <div class="tile-head"><span class="tile-label" title="{{ r.label }}">{{ r.label }}</span>
+      <span class="tile-val">{% if r.latest is not none %}{{ '%.4g'|format(r.latest) }}{% else %}—{% endif %}</span></div>
+    <div class="tile-sub"><span class="st st-{{ r.status|lower|replace(' ','') }}">{{ r.status }}</span>
+      {% if r.side30 %}<span class="tr-{{ r.side30 }}">{{ r.arrow30 }}{{ '%+.1f'|format(r.pct30 * 100) }}% 30d</span>{% elif r.arrow30 %}<span class="tr-none">{{ r.arrow30 }}{{ '%+.1f'|format(r.pct30 * 100) }}% 30d</span>{% endif %}
+      <span class="dim">{{ r.asof or '' }}</span></div>
+    <div class="tile-chart"><canvas id="c{{ r.id }}"></canvas></div>
+  </a>
+{% endfor %}
+{% if payload %}</div>{% endif %}
+<script src="/static/chart.umd.js"></script>
+<script>
+const DATA = {{ payload|tojson }};
+const css = getComputedStyle(document.documentElement);
+const C = {trig: css.getPropertyValue('--trig').trim() || '#e5534b', ok: css.getPropertyValue('--accent').trim() || '#5b9dd9', dim: css.getPropertyValue('--dim').trim() || '#888'};
+for (const r of DATA) {
+  const el = document.getElementById('c' + r.id); if (!el || !r.pts.length) continue;
+  const color = r.status === 'TRIGGERED' ? C.trig : C.ok;
+  const ds = [{data: r.pts.map(p => p[1]), borderColor: color, backgroundColor: color + '22', borderWidth: 1.6, pointRadius: 0, tension: .25, fill: 'origin'}];
+  if (r.thr !== null && r.thr !== undefined) ds.push({data: r.pts.map(() => r.thr), borderColor: C.dim, borderDash: [4, 3], borderWidth: 1, pointRadius: 0, fill: false});
+  new Chart(el, {type: 'line', data: {labels: r.pts.map(p => p[0]), datasets: ds},
+    options: {animation: false, responsive: true, maintainAspectRatio: false, events: [],
+      plugins: {legend: {display: false}, tooltip: {enabled: false}},
+      scales: {x: {display: false}, y: {ticks: {maxTicksLimit: 3, font: {size: 9}, color: C.dim}, grid: {color: 'rgba(128,128,128,.15)'}}}}});
+}
+</script>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block body %}
+<p class="crumbs"><a href="/trends">← Trends</a>
+  {% if prev_id %} · <a href="/trend/{{ prev_id }}">prev</a>{% endif %}{% if next_id %} · <a href="/trend/{{ next_id }}">next</a>{% endif %}
+  <span class="dim"> · 📁 {{ ind.category }}</span></p>
+<h1>{{ ind.label }}
+  <span class="st st-{{ status|lower|replace(' ','') }}">{{ status }}</span>
+  {% if not scored %}<span class="pill tr">not scored</span>{% endif %}</h1>
+
+<div class="stats">
+  <div class="stat"><div class="k">Latest</div><div class="v">{% if obs %}{{ obs.value if obs.value is not none else obs.value_text }}{% else %}—{% endif %}</div>
+    <div class="dim">{% if obs %}as of {{ obs.asof }}{% if age is not none %} · {{ age }}d{% endif %}{% if age is not none and age > stale_after %} · <span class="stale">STALE</span>{% endif %}{% endif %}</div></div>
+  <div class="stat"><div class="k">Threshold</div><div class="v">{{ ind.threshold_raw or '—' }}</div><div class="dim">{% if ind.direction %}{{ ind.direction }} warns{% else %}informational{% endif %}</div></div>
+  {% for w in (30, 90) %}{% set t = trend[w] %}
+  <div class="stat"><div class="k">{{ w }}-day change</div>
+    {% if t %}<div class="v tr-{{ t.side or 'none' }}">{{ t.arrow }}{{ '%+.1f'|format(t.pct * 100) }}%{% if t.side %} · {{ t.side|upper }}{% endif %}</div><div class="dim">from {{ '%.4g'|format(t.past) }} ({{ t.past_asof }})</div>
+    {% else %}<div class="v dim">—</div><div class="dim">no reading {{ w }} days ago</div>{% endif %}</div>
+  {% endfor %}
+  <div class="stat"><div class="k">Feed</div><div class="v">{{ ind.fetcher or 'manual' }}</div><div class="dim">{{ pts|length }} data days</div></div>
+</div>
+
+<div class="range"><b>Range:</b> <button data-d="30">30d</button> <button data-d="90">90d</button> <button data-d="0" class="on">all</button></div>
+<div class="detail-chart"><canvas id="big"></canvas></div>
+
+{% if falsifiers %}<p class="legend">Feeds: {% for f in falsifiers %}<span class="pill tr">{{ f }}</span> {% endfor %}</p>{% endif %}
+
+<h2>What it is and why it matters</h2>
+<div class="guide-text">{% for para in guide.split('\n\n') %}<p>{{ para }}</p>{% endfor %}</div>
+
+<h2>Observations <span class="dim">({{ pts|length }}; latest first; one per data date)</span></h2>
+<table><thead><tr><th>Data date</th><th>Value</th><th>Source</th><th>Fetched</th></tr></thead><tbody>
+{% for p in pts|reverse %}
+<tr><td>{{ p.asof }}</td><td class="num">{{ '%.6g'|format(p.value) }}</td><td class="note">{{ p.source }}</td><td class="dim">{{ p.fetched_at[:16] }}</td></tr>
+{% endfor %}
+</tbody></table>
+
+{% if siblings %}<h2>Same category</h2><p>{% for s in siblings %}<a href="/trend/{{ s.id }}">{{ s.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+
+<script src="/static/chart.umd.js"></script>
+<script>
+const PTS = {{ pts|tojson }};
+const THR = {{ ind.threshold_num|tojson }};
+const TRIG = {{ (status == 'TRIGGERED')|tojson }};
+const css = getComputedStyle(document.documentElement);
+const C = {trig: css.getPropertyValue('--trig').trim() || '#e5534b', ok: css.getPropertyValue('--accent').trim() || '#5b9dd9', dim: css.getPropertyValue('--dim').trim() || '#888'};
+let chart = null;
+function draw(days) {
+  let pts = PTS;
+  if (days) { const cut = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10); pts = PTS.filter(p => p.asof >= cut); }
+  if (pts.length < 2 && days) pts = PTS.slice(-2);
+  const color = TRIG ? C.trig : C.ok;
+  const ds = [{label: 'value', data: pts.map(p => p.value), borderColor: color, backgroundColor: color + '22', borderWidth: 2, pointRadius: pts.length > 60 ? 0 : 2.5, pointHoverRadius: 5, tension: .25, fill: 'origin'}];
+  if (THR !== null) ds.push({label: 'threshold', data: pts.map(() => THR), borderColor: C.dim, borderDash: [5, 4], borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, fill: false});
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById('big'), {type: 'line', data: {labels: pts.map(p => p.asof), datasets: ds},
+    options: {animation: false, responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+      plugins: {legend: {display: false}, tooltip: {callbacks: {label: (c) => c.datasetIndex === 0 ? ' ' + c.parsed.y : ' threshold ' + c.parsed.y,
+        afterBody: (items) => { const p = pts[items[0].dataIndex]; return p && p.source ? [p.source.slice(0, 90)] : []; }}}},
+      scales: {x: {ticks: {maxTicksLimit: 8, color: C.dim, font: {size: 10}}, grid: {display: false}},
+               y: {ticks: {color: C.dim}, grid: {color: 'rgba(128,128,128,.15)'}}}}});
+}
+document.querySelectorAll('.range button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.range button').forEach(x => x.classList.remove('on')); b.classList.add('on'); draw(+b.dataset.d); }));
+draw(0);
+</script>
+{% endblock %}

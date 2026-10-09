@@ -32,7 +32,7 @@
     <tr class="cat-row"><td colspan="6">📁 {{ ns.cat }}</td></tr>
   {% endif %}
   <tr class="{% if r.status == 'TRIGGERED' %}row-trig{% endif %}">
-    <td><a class="row-label" href="/guide#ind-{{ r.ind.id }}">{{ r.ind.label }}</a></td>
+    <td><a class="row-label" href="/trend/{{ r.ind.id }}">{{ r.ind.label }}</a></td>
     <td class="num">
       {% if r.obs %}
         {{ r.obs.value if r.obs.value is not none else r.obs.value_text }}

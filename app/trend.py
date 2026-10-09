@@ -13,10 +13,10 @@ monthly series reads flat until its next print lands.
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import config, status
+from . import config, db, status
 
 WINDOWS = (30, 90)
-FLAT_PCT = 0.01  # |change| under 1% of the earlier value reads as flat
+FLAT_PCT = 0.01  # |change| under 1% of max(prior value, warn level) reads as flat
 
 
 def value_at(c, iid, days_ago):
@@ -44,7 +44,10 @@ def row_trends(c, ind, now_obs):
             out[w] = None
             continue
         delta = now_obs["value"] - past["value"]
-        base = abs(past["value"]) or abs(now_obs["value"]) or 1.0
+        # percent is relative to the LARGER of the prior value and the warn
+        # level: a near-zero prior (Sahm -0.07 -> 0.0) would otherwise read
+        # +100%; against its 0.5 trigger it is +14% of the way there
+        base = max(abs(past["value"]), abs(ind["threshold_num"] or 0)) or abs(now_obs["value"]) or 1.0
         pct = delta / base
         s = side(ind, delta)
         if s in ("for", "against") and abs(pct) < FLAT_PCT:
@@ -68,6 +71,48 @@ def score(pairs, window=30):
         tally[t["side"]] += 1
         tally["n"] += 1
     return tally
+
+
+FALSIFIERS = [
+    ("F1 — guidance cuts on consumer/gas grounds (bar: ≥3)", ["cuts_90d"]),
+    ("F2 — real spending holds (retail YoY > 0 and spending YoY > 1%)", ["fred_yoy:RRSFS", "fred_yoy:PCEC96"]),
+    ("F3 — household delinquency flat/down two quarters", ["label:Total Household Debt Delinquency"]),
+    ("F4 — fear fades while gas > $4 (UMich > 60)", ["fred:UMCSENT", "gas_price"]),
+    ("F5 — gas-side clock (starts when Gulf output ≥ 95% of Feb for 2 months)", ["gulf_output", "gas_price"]),
+    ("F6 — labor absorbs the layoff wave", ["fred:UNRATE", "fred:CCSA", "payrolls_change", "fred:SAHMREALTIME", "fred:IC4WSA"]),
+]
+
+
+def falsifiers_for(ind):
+    keys = {ind["fetcher"], "label:" + ind["label"]}
+    return [name for name, ks in FALSIFIERS if keys & set(ks)]
+
+
+def series(c, iid, days=None):
+    """One point per data date (asof): the LAST observation written for that
+    date — the 13:05 close for market rows (or today's latest intraday), the
+    latest revision for a reference-period series. Trends dashboard, 2026-10-08."""
+    rows = c.execute(
+        "SELECT asof, value, source, fetched_at FROM observations "
+        "WHERE indicator_id=? AND value IS NOT NULL "
+        "ORDER BY asof ASC, fetched_at ASC, id ASC", (iid,)).fetchall()
+    last = {}
+    for r in rows:
+        last[r["asof"][:10]] = r
+    pts = [{"asof": k, "value": r["value"], "source": r["source"], "fetched_at": r["fetched_at"]}
+           for k, r in sorted(last.items())]
+    if days:
+        cutoff = (datetime.now(ZoneInfo(config.TZ)) - timedelta(days=days)).strftime("%Y-%m-%d")
+        pts = [p for p in pts if p["asof"] >= cutoff]
+    return pts
+
+
+def guide_text(c, ind):
+    """Same resolution as the /guide page: workbook guide, then supplement, then the seed note."""
+    import json
+    from . import guide_supplement
+    wb = json.loads(db.get_meta(c, "indicator_guide", "{}") or "{}")
+    return wb.get(ind["label"]) or guide_supplement.lookup(ind["label"]) or ind["seed_note"] or ""
 
 
 def all_trends(c, inds, latest_fn):

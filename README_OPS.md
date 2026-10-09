@@ -94,6 +94,21 @@ cut/withdrawal by a ≥$5B-revenue name = 1.0, withheld outlook = 0.5, non-US
 only with significant US share. Sheet rows are found by LABEL, never by DB id
 (the 2026-10-07 first pass asserted on row 27 = the DB id and aborted — safely).
 
+## Trends dashboard (Sam's go 2026-10-08 22:05 PDT; Phase 1)
+`/trends` — one Chart.js small-multiple per row (vendored `static/chart.umd.js`
+4.4.4, no CDN), grouped by category, 2 columns on the phone / 4 on desktop;
+dashed threshold line, red frame + line when triggered, 30-day arrow in the
+head; tap → `/trend/{id}`: interactive chart (hover shows value + source,
+30d/90d/all), stats, which falsifier the row feeds, the guide WHAT/WHY, every
+observation, prev/next and same-category links. `/api/series/{id}[?days=N]`
+serves the points. Series = ONE point per data date (`trend.series`: the last
+observation written for that asof — the 13:05 close for market rows, the
+latest revision for reference-period series). Watch-page labels now link to
+the detail page. Percent moves are relative to max(prior value, warn level).
+Verify visually with headless Chrome (`--headless=new --screenshot`, fresh
+`--user-data-dir`, poll + pkill); in zsh never name loop variables `path` or
+`GID` — both are reserved and silently break the shell.
+
 ## Trend view + monthly trend report (Sam's rulings 2026-10-06 21:09 PDT)
 Sam does not make binary falsifier rulings; he watches trends. `app/trend.py`
 scores every thresholded, scored row's 30- and 90-day move (vs what the
