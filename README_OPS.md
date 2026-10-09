@@ -109,6 +109,20 @@ Verify visually with headless Chrome (`--headless=new --screenshot`, fresh
 `--user-data-dir`, poll + pkill); in zsh never name loop variables `path` or
 `GID` — both are reserved and silently break the shell.
 
+## Trends dashboard Phase 2 (Sam's go 2026-10-08 22:15 PDT)
+Top of `/trends`: the daily **thesis-trend-score history** (for/against/flat
+counts, 30-day window, from the first day with 30 days of history —
+`trend.score_history`, cached in meta `trend_score_daily`, today recomputed on
+each load) and the **opportunity-cost** chart (cash at the SGOV rate vs holding
+the S&P since the 6/2 sell-out; S&P levels parsed from the drawdown row's
+source — `trend.opp_cost_series`). Detail pages: **event markers** (▲ hand
+entries from observation sources starting 'manual', ⚑ alerts naming the row or
+its crossing rule, ✎ non-auto Update Log rows mentioning it — `trend.events_for`;
+drawn by a tiny inline Chart.js plugin) plus an expandable events table, and
+**Compare with…** (second row on a right-hand axis via `/api/series`, union of
+dates, gaps spanned). Both chart pages show a red banner if their script
+throws — a missing brace once blanked every chart silently (2026-10-08).
+
 ## Trend view + monthly trend report (Sam's rulings 2026-10-06 21:09 PDT)
 Sam does not make binary falsifier rulings; he watches trends. `app/trend.py`
 scores every thresholded, scored row's 30- and 90-day move (vs what the

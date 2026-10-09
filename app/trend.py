@@ -10,7 +10,9 @@ rising); away = AGAINST; under FLAT_PCT = flat. Rows with no direction
 Comparisons use fetched_at — what the dashboard showed N days ago — so a
 monthly series reads flat until its next print lands.
 """
-from datetime import datetime, timedelta
+import json
+import re
+from datetime import datetime, timedelta, time
 from zoneinfo import ZoneInfo
 
 from . import config, db, status
@@ -19,8 +21,8 @@ WINDOWS = (30, 90)
 FLAT_PCT = 0.01  # |change| under 1% of max(prior value, warn level) reads as flat
 
 
-def value_at(c, iid, days_ago):
-    cutoff = (datetime.now(ZoneInfo(config.TZ))
+def value_at(c, iid, days_ago, now=None):
+    cutoff = ((now or datetime.now(ZoneInfo(config.TZ)))
               - timedelta(days=days_ago)).isoformat(timespec="seconds")
     return c.execute(
         "SELECT value, asof, fetched_at FROM observations "
@@ -36,10 +38,10 @@ def side(ind, delta):
     return "for" if ((delta > 0) == (ind["direction"] == "above")) else "against"
 
 
-def row_trends(c, ind, now_obs):
+def row_trends(c, ind, now_obs, now=None):
     out = {}
     for w in WINDOWS:
-        past = value_at(c, ind["id"], w)
+        past = value_at(c, ind["id"], w, now)
         if not now_obs or now_obs["value"] is None or past is None:
             out[w] = None
             continue
@@ -113,6 +115,91 @@ def guide_text(c, ind):
     from . import guide_supplement
     wb = json.loads(db.get_meta(c, "indicator_guide", "{}") or "{}")
     return wb.get(ind["label"]) or guide_supplement.lookup(ind["label"]) or ind["seed_note"] or ""
+
+
+def score_history(c):
+    """Daily thesis-trend-score series (30-day window) from the day the
+    tracker had 30 days of history; cached in meta `trend_score_daily`, with
+    today recomputed on every call. Phase 2, 2026-10-08."""
+    cache = json.loads(db.get_meta(c, "trend_score_daily", "{}") or "{}")
+    first = c.execute("SELECT MIN(fetched_at) f FROM observations").fetchone()["f"]
+    if not first:
+        return []
+    tz = ZoneInfo(config.TZ)
+    d = (datetime.strptime(first[:10], "%Y-%m-%d") + timedelta(days=30)).date()
+    today = datetime.now(tz).date()
+    inds = [i for i in c.execute("SELECT * FROM indicators").fetchall()
+            if status.is_scored(i) and i["direction"] in ("above", "below")]
+    changed = False
+    while d <= today:
+        k = d.isoformat()
+        if k not in cache or d == today:
+            when = datetime.combine(d, time(23, 59, 59), tzinfo=tz)
+            tally = {"for": 0, "against": 0, "flat": 0}
+            for ind in inds:
+                now_obs = value_at(c, ind["id"], 0, when)
+                t = (row_trends(c, ind, now_obs, when) if now_obs else {}).get(30)
+                if t and t["side"]:
+                    tally[t["side"]] += 1
+            cache[k] = tally
+            changed = True
+        d += timedelta(days=1)
+    if changed:
+        db.set_meta(c, "trend_score_daily", json.dumps(cache))
+    return [{"date": k, **v} for k, v in sorted(cache.items())]
+
+
+CROSSING_KEYS = {"brent": "brent-80", "gas_price": "gas-recross", "crack_spread": "crack-norm",
+                 "fred:CCSA": "ccsa-2m", "sp_drawdown": "sp-minus-10"}
+
+
+def events_for(c, ind, limit=30):
+    """Dated events for one row's chart: hand entries (observation sources that
+    start with 'manual'), alerts naming the row or its crossing rule, and
+    non-auto Update Log rows that mention it."""
+    label = ind["label"]
+    ev, seen = [], set()
+    for r in c.execute("SELECT asof, source FROM observations WHERE indicator_id=? "
+                       "AND source LIKE 'manual%' ORDER BY fetched_at", (ind["id"],)):
+        key = ("manual", r["asof"][:10])
+        if key not in seen:
+            seen.add(key)
+            ev.append({"date": r["asof"][:10], "kind": "manual", "text": r["source"][:160]})
+    for r in c.execute("SELECT fired_at, message FROM alerts WHERE message LIKE ? ORDER BY fired_at", (label + "%",)):
+        ev.append({"date": r["fired_at"][:10], "kind": "alert", "text": r["message"][:160]})
+    key = CROSSING_KEYS.get(ind["fetcher"])
+    if key:
+        for r in c.execute("SELECT fired_at, message FROM alerts WHERE key=? ORDER BY fired_at", (key,)):
+            ev.append({"date": r["fired_at"][:10], "kind": "alert", "text": r["message"][:160]})
+    needle = "%" + label[:28] + "%"
+    for r in c.execute("SELECT date, title, note FROM update_log WHERE type<>'auto' AND (title LIKE ? OR note LIKE ?) "
+                       "AND title NOT LIKE 'Manual entry:%' AND title NOT LIKE 'Manual corrective:%' ORDER BY id", (needle, needle)):
+        ev.append({"date": r["date"][:10], "kind": "note", "text": (r["title"] + " — " + (r["note"] or ""))[:180]})
+    ev.sort(key=lambda e: e["date"])
+    return ev[-limit:]
+
+
+def opp_cost_series(c):
+    """Cash path vs holding the S&P since the sell-out, one point per S&P data
+    date (level parsed from the drawdown row's source string)."""
+    ind = c.execute("SELECT id FROM indicators WHERE fetcher='sp_drawdown'").fetchone()
+    if not ind:
+        return []
+    cash0 = float(db.get_meta(c, "opp_cash_baseline", config.OPP_CASH_BASELINE))
+    rate = float(db.get_meta(c, "opp_sgov_rate", config.OPP_SGOV_RATE))
+    sell_ath = float(db.get_meta(c, "opp_ath_close", config.OPP_ATH_CLOSE))
+    sellout = datetime.strptime(db.get_meta(c, "opp_sellout_date", config.OPP_SELLOUT_DATE), "%Y-%m-%d").date()
+    out = []
+    for p in series(c, ind["id"]):
+        m = re.search(r"\^GSPC ([\d.]+)", p["source"] or "")
+        if not m:
+            continue
+        level = float(m.group(1))
+        days = (datetime.strptime(p["asof"], "%Y-%m-%d").date() - sellout).days
+        cash = cash0 * (1 + rate) ** (days / 365)
+        equity = cash0 * level / sell_ath
+        out.append({"date": p["asof"], "sp": level, "cash": round(cash), "equity": round(equity), "edge": round(cash - equity)})
+    return out
 
 
 def all_trends(c, inds, latest_fn):

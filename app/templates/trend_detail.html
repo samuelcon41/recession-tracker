@@ -19,9 +19,16 @@
   <div class="stat"><div class="k">Feed</div><div class="v">{{ ind.fetcher or 'manual' }}</div><div class="dim">{{ pts|length }} data days</div></div>
 </div>
 
-<div class="range"><b>Range:</b> <button data-d="30">30d</button> <button data-d="90">90d</button> <button data-d="0" class="on">all</button></div>
+<div class="range"><b>Range:</b> <button data-d="30">30d</button> <button data-d="90">90d</button> <button data-d="0" class="on">all</button>
+  &nbsp; <b>Compare with:</b> <select id="cmp"><option value="">— none —</option>{% for r in all_rows %}<option value="{{ r.id }}">{{ r.label }}</option>{% endfor %}</select></div>
 <div class="detail-chart"><canvas id="big"></canvas></div>
 
+{% if events %}
+<details class="events"><summary>Events on this chart ({{ events|length }}): ▲ hand entries · ⚑ alerts · ✎ notes</summary>
+<table><thead><tr><th>Date</th><th>Kind</th><th>What</th></tr></thead><tbody>
+{% for e in events|reverse %}<tr><td>{{ e.date }}</td><td>{{ e.kind }}</td><td class="note">{{ e.text }}</td></tr>{% endfor %}
+</tbody></table></details>
+{% endif %}
 {% if falsifiers %}<p class="legend">Feeds: {% for f in falsifiers %}<span class="pill tr">{{ f }}</span> {% endfor %}</p>{% endif %}
 
 <h2>What it is and why it matters</h2>
@@ -36,29 +43,59 @@
 
 {% if siblings %}<h2>Same category</h2><p>{% for s in siblings %}<a href="/trend/{{ s.id }}">{{ s.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
 
+<div id="jserr" class="banner alert" hidden></div>
+<script>window.addEventListener('error', e => { const d = document.getElementById('jserr'); d.hidden = false; d.textContent = 'Chart script error: ' + e.message + ' (line ' + e.lineno + ') — charts will not draw until this is fixed'; });</script>
 <script src="/static/chart.umd.js"></script>
 <script>
 const PTS = {{ pts|tojson }};
+const EVENTS = {{ events|tojson }};
+const evPlugin = {id: 'ev', afterDraw(chart) {
+  const {ctx, scales: {x, y}} = chart; const labels = chart.data.labels;
+  for (const e of EVENTS.filter(e => e.kind !== 'manual')) {
+    let i = labels.findIndex(l => l >= e.date); if (i < 0) continue;
+    const px = x.getPixelForValue(i); ctx.save(); ctx.strokeStyle = 'rgba(216,160,61,.85)'; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(px, y.top); ctx.lineTo(px, y.bottom); ctx.stroke();
+    ctx.fillStyle = 'rgba(216,160,61,.95)'; ctx.font = '11px sans-serif'; ctx.fillText(e.kind === 'alert' ? '⚑' : '✎', px + 2, y.top + 11); ctx.restore();
+  }}};
+let CMP = null;  // {label, pts} of the compared row
 const THR = {{ ind.threshold_num|tojson }};
 const TRIG = {{ (status == 'TRIGGERED')|tojson }};
 const css = getComputedStyle(document.documentElement);
 const C = {trig: css.getPropertyValue('--trig').trim() || '#e5534b', ok: css.getPropertyValue('--accent').trim() || '#5b9dd9', dim: css.getPropertyValue('--dim').trim() || '#888'};
 let chart = null;
+let curDays = 0;
 function draw(days) {
+  curDays = days;
   let pts = PTS;
   if (days) { const cut = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10); pts = PTS.filter(p => p.asof >= cut); }
   if (pts.length < 2 && days) pts = PTS.slice(-2);
+  let labels = pts.map(p => p.asof);
+  let cmpPts = [];
+  if (CMP) { cmpPts = days ? CMP.pts.filter(p => p.asof >= labels[0]) : CMP.pts; labels = [...new Set([...labels, ...cmpPts.map(p => p.asof)])].sort(); }
+  const byDate = Object.fromEntries(pts.map(p => [p.asof, p]));
   const color = TRIG ? C.trig : C.ok;
-  const ds = [{label: 'value', data: pts.map(p => p.value), borderColor: color, backgroundColor: color + '22', borderWidth: 2, pointRadius: pts.length > 60 ? 0 : 2.5, pointHoverRadius: 5, tension: .25, fill: 'origin'}];
-  if (THR !== null) ds.push({label: 'threshold', data: pts.map(() => THR), borderColor: C.dim, borderDash: [5, 4], borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, fill: false});
+  const ds = [{label: 'value', yAxisID: 'y', data: labels.map(l => byDate[l] ? byDate[l].value : null), spanGaps: true,
+    borderColor: color, backgroundColor: color + '22', borderWidth: 2, pointRadius: labels.map(l => byDate[l] && byDate[l].source && byDate[l].source.startsWith('manual') ? 5 : (pts.length > 60 ? 0 : 2.5)),
+    pointStyle: labels.map(l => byDate[l] && byDate[l].source && byDate[l].source.startsWith('manual') ? 'triangle' : 'circle'), pointHoverRadius: 5, tension: .25, fill: CMP ? false : 'origin'}];
+  if (THR !== null) ds.push({label: 'threshold', yAxisID: 'y', data: labels.map(() => THR), borderColor: C.dim, borderDash: [5, 4], borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, fill: false});
+  if (CMP) { const cb = Object.fromEntries(cmpPts.map(p => [p.asof, p.value]));
+    ds.push({label: CMP.label, yAxisID: 'y2', data: labels.map(l => l in cb ? cb[l] : null), spanGaps: true, borderColor: '#d8a03d', borderWidth: 2, borderDash: [6, 3], pointRadius: 0, tension: .25, fill: false}); }
   if (chart) chart.destroy();
-  chart = new Chart(document.getElementById('big'), {type: 'line', data: {labels: pts.map(p => p.asof), datasets: ds},
+  const scales = {x: {ticks: {maxTicksLimit: 8, color: C.dim, font: {size: 10}}, grid: {display: false}},
+                  y: {position: 'left', ticks: {color: C.dim}, grid: {color: 'rgba(128,128,128,.15)'}}};
+  if (CMP) scales.y2 = {position: 'right', ticks: {color: '#d8a03d'}, grid: {display: false}};
+  chart = new Chart(document.getElementById('big'), {type: 'line', data: {labels, datasets: ds}, plugins: [evPlugin],
     options: {animation: false, responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
-      plugins: {legend: {display: false}, tooltip: {callbacks: {label: (c) => c.datasetIndex === 0 ? ' ' + c.parsed.y : ' threshold ' + c.parsed.y,
-        afterBody: (items) => { const p = pts[items[0].dataIndex]; return p && p.source ? [p.source.slice(0, 90)] : []; }}}},
-      scales: {x: {ticks: {maxTicksLimit: 8, color: C.dim, font: {size: 10}}, grid: {display: false}},
-               y: {ticks: {color: C.dim}, grid: {color: 'rgba(128,128,128,.15)'}}}}});
+      plugins: {legend: {display: !!CMP, labels: {color: C.dim, boxWidth: 10, font: {size: 10}}},
+        tooltip: {callbacks: {label: (c) => ' ' + c.dataset.label + ' ' + c.parsed.y,
+          afterBody: (items) => { const p = byDate[labels[items[0].dataIndex]]; return p && p.source ? [p.source.slice(0, 90)] : []; }}}},
+      scales}});
 }
+document.getElementById('cmp').addEventListener('change', async (e) => {
+  if (!e.target.value) { CMP = null; draw(curDays); return; }
+  const r = await fetch('/api/series/' + e.target.value).then(x => x.json());
+  CMP = {label: r.indicator.label, pts: r.points}; draw(curDays);
+});
 document.querySelectorAll('.range button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.range button').forEach(x => x.classList.remove('on')); b.classList.add('on'); draw(+b.dataset.d); }));
 draw(0);

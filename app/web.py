@@ -121,6 +121,8 @@ def trends(request: Request):
                 "pts": [[p["asof"], p["value"]] for p in trend.series(c, ind["id"])[-120:]],
             })
         first = c.execute("SELECT MIN(fetched_at) f FROM observations").fetchone()["f"]
+        ctx["score_hist"] = trend.score_history(c)
+        ctx["opp_series"] = trend.opp_cost_series(c)
     pairs = [(ind, tr) for ind, _o, _s, tr in rows]
     ctx["days_old"] = (date.today() - datetime.strptime(first[:10], "%Y-%m-%d").date()).days if first else 0
     ctx["payload"] = payload
@@ -149,6 +151,8 @@ def trend_detail(request: Request, iid: int):
             "stale_after": status.stale_after(ind["fetcher"]),
             "guide": trend.guide_text(c, ind), "falsifiers": trend.falsifiers_for(ind),
             "siblings": sibs, "prev_id": order[i - 1] if i > 0 else None,
+            "events": trend.events_for(c, ind),
+            "all_rows": c.execute("SELECT id, label FROM indicators WHERE id<>? ORDER BY sort_order", (iid,)).fetchall(),
             "next_id": order[i + 1] if i + 1 < len(order) else None,
             "scored": status.is_scored(ind),
         })

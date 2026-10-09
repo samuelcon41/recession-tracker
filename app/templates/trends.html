@@ -5,6 +5,14 @@
   &nbsp;|&nbsp; 90d: <b class="tr-for">{{ trend90.for }}</b> / <b class="tr-against">{{ trend90.against }}</b> / {{ trend90.flat }}</span>
 </h1>
 <p class="legend">One chart per row, one point per data date (market rows = daily closes). Dashed line = the row's threshold; a red frame = currently triggered. Tap a tile to explore it. The tracker has {{ days_old }} days of history — monthly series show few points until time passes.</p>
+<div class="panels">
+  <div class="panel"><h2>Thesis trend score — daily, 30-day window</h2>
+    <p class="dim small">Rows moving toward the thesis (FOR, red) vs away (AGAINST, green) on each day; the first day with 30 days of history is {{ score_hist[0].date if score_hist else '—' }}.</p>
+    <div class="panel-chart"><canvas id="score"></canvas></div></div>
+  <div class="panel"><h2>Opportunity cost — cash vs holding the S&amp;P since 6/2</h2>
+    <p class="dim small">{% if opp_series %}Latest: {% if opp_series[-1].edge > 0 %}cash ahead by ${{ '{:,}'.format(opp_series[-1].edge) }}{% else %}market ahead by ${{ '{:,}'.format(-opp_series[-1].edge) }}{% endif %} ({{ opp_series[-1].date }}). Tracker data starts 7/17; the sell-out was 6/2.{% else %}no S&amp;P history yet{% endif %}</p>
+    <div class="panel-chart"><canvas id="opp"></canvas></div></div>
+</div>
 {% set ns = namespace(cat=None) %}
 {% for r in payload %}
   {% if r.cat != ns.cat %}
@@ -22,11 +30,28 @@
   </a>
 {% endfor %}
 {% if payload %}</div>{% endif %}
+<div id="jserr" class="banner alert" hidden></div>
+<script>window.addEventListener('error', e => { const d = document.getElementById('jserr'); d.hidden = false; d.textContent = 'Chart script error: ' + e.message + ' (line ' + e.lineno + ') — charts will not draw until this is fixed'; });</script>
 <script src="/static/chart.umd.js"></script>
 <script>
 const DATA = {{ payload|tojson }};
+const SCORE = {{ score_hist|tojson }};
+const OPP = {{ opp_series|tojson }};
 const css = getComputedStyle(document.documentElement);
 const C = {trig: css.getPropertyValue('--trig').trim() || '#e5534b', ok: css.getPropertyValue('--accent').trim() || '#5b9dd9', dim: css.getPropertyValue('--dim').trim() || '#888'};
+const base = {animation: false, responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+  scales: {x: {ticks: {maxTicksLimit: 6, color: C.dim, font: {size: 10}}, grid: {display: false}}, y: {ticks: {color: C.dim}, grid: {color: 'rgba(128,128,128,.15)'}}}};
+if (SCORE.length) new Chart(document.getElementById('score'), {type: 'line', data: {labels: SCORE.map(s => s.date), datasets: [
+  {label: 'for', data: SCORE.map(s => s.for), borderColor: C.trig, borderWidth: 2, pointRadius: 0, tension: .2},
+  {label: 'against', data: SCORE.map(s => s.against), borderColor: '#3fb26b', borderWidth: 2, pointRadius: 0, tension: .2},
+  {label: 'flat', data: SCORE.map(s => s.flat), borderColor: C.dim, borderWidth: 1, borderDash: [3, 3], pointRadius: 0, tension: .2}]},
+  options: Object.assign({}, base, {plugins: {legend: {display: true, labels: {color: C.dim, boxWidth: 10, font: {size: 10}}}}})});
+if (OPP.length) new Chart(document.getElementById('opp'), {type: 'line', data: {labels: OPP.map(o => o.date), datasets: [
+  {label: 'cash (SGOV)', data: OPP.map(o => o.cash), borderColor: C.dim, borderWidth: 2, pointRadius: 0, tension: .1},
+  {label: 'if held S&P', data: OPP.map(o => o.equity), borderColor: C.ok, backgroundColor: C.ok + '22', borderWidth: 2, pointRadius: 0, tension: .1, fill: '-1'}]},
+  options: Object.assign({}, base, {plugins: {legend: {display: true, labels: {color: C.dim, boxWidth: 10, font: {size: 10}}},
+    tooltip: {callbacks: {label: (c) => ' ' + c.dataset.label + ' $' + Math.round(c.parsed.y).toLocaleString(),
+      afterBody: (items) => { const o = OPP[items[0].dataIndex]; return o ? ['S&P ' + o.sp.toLocaleString() + ' · ' + (o.edge > 0 ? 'cash ahead $' : 'market ahead $') + Math.abs(o.edge).toLocaleString()] : []; }}}}})});
 for (const r of DATA) {
   const el = document.getElementById('c' + r.id); if (!el || !r.pts.length) continue;
   const color = r.status === 'TRIGGERED' ? C.trig : C.ok;
