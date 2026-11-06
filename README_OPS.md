@@ -134,7 +134,14 @@ ruling D: Sam decides when enough is enough from the data.
 07:40, proven by kickstart under launchd 2026-10-06) writes
 `~/ClaudeDrive/Reports/<date>-recession-trend.md` + `.docx` (md2docx), appends
 the score to meta `trend_history`, logs a row, and sends an fyi via
-server-alert (rides the 07:05 roll-up). Run by hand: `venv/bin/python trend_report.py`.
+server-alert (rides the 07:05 roll-up). Run by hand: `venv/bin/python trend_report.py --force`.
+The LaunchAgent cannot express "first Monday": it fired on every Monday (10/12,
+10/19, 10/26 — days outside its Day 1–7 entries), so `due()` in trend_report.py
+skips unless Monday with day <= 7 and prints a skip line to data/trend-report.log
+(guard added and verified 2026-10-31 11:58 PDT). A `launchctl kickstart` on any other day
+therefore only proves the job starts: use `--force` to exercise the report.
+The log is written every Monday that launchd fires, so job-watchdog's freshness
+class for it is WEEKLY, not DAILY.
 The 90-day window is empty until a row has 90 days of history (2026-10-17 for
 the original rows). The falsifier table and its ruling form stay as information.
 Never `rm` inside ~/ClaudeDrive to reset a test target — compare mtimes or

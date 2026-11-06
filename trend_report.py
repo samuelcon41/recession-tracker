@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Monthly trend report for the recession tracker (ruling C, Sam 2026-10-06
 21:09 PDT). Built 2026-10-06 21:30 PDT. First Monday of each month 07:40 via
-com.sam.recession-trend-report; also runnable by hand. No rulings: every
+com.sam.recession-trend-report (the job fires every Monday; due() skips the rest
+and logs a skip line); run by hand with --force. No rulings: every
 falsifier is shown as a TREND (now vs 30/90 days ago, FOR/AGAINST the
 thesis) and the thesis trend score is appended to a history so Sam can decide
 when enough is enough (ruling D). Output: Claude Drive/Reports/<date>-recession-trend.md + .docx.
@@ -40,10 +41,19 @@ def tr_cell(t):
     return f"{t['arrow']}{t['pct'] * 100:+.1f}% ({s})"
 
 
+def due(now, argv):
+    """First Monday of the month, or --force. The LaunchAgent cannot say 'first
+    Monday' (it fires every Monday), so the schedule is checked here."""
+    return "--force" in argv or (now.weekday() == 0 and now.day <= 7)
+
+
 def main():
     now = datetime.now(ZoneInfo(config.TZ))
     stamp = now.strftime("%Y-%m-%d %H:%M %Z")
     day = now.strftime("%Y-%m-%d")
+    if not due(now, sys.argv[1:]):
+        print(f"{stamp} skip — not the first Monday of the month (--force to run by hand)")
+        return
     with db.conn() as c:
         inds = c.execute("SELECT * FROM indicators ORDER BY sort_order").fetchall()
         by_key = {}
